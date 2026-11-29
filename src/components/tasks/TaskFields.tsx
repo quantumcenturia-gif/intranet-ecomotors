@@ -15,6 +15,7 @@ export default function TaskFields({
   canAssign,
   defaultConvocatoria = false,
   participantIds = [],
+  leadProjects = [],
 }: {
   task?: Partial<Task> & { convocatoria?: boolean };
   participantIds?: string[];
@@ -24,8 +25,26 @@ export default function TaskFields({
   projects: { id: string; name: string }[];
   canAssign: boolean;
   defaultConvocatoria?: boolean;
+  /** Proyectos que dirige quien llena el formulario (sus tareas pueden ir a cualquier área) */
+  leadProjects?: string[];
 }) {
-  const tree = flattenTree(units, canAssign ? manageable : undefined);
+  const leader = leadProjects.length > 0;
+  const onlyLeader = leader && manageable.size === 0;
+  const tree = flattenTree(units, canAssign && !leader ? manageable : undefined);
+  const led = projects.filter((p) => leadProjects.includes(p.id));
+  const projectField = (
+    <Label label="Proyecto" className={leader ? "sm:col-span-2" : undefined}>
+      <select name="project_id" required={onlyLeader} defaultValue={task?.project_id ?? (onlyLeader ? led[0]?.id : "") ?? ""} className={inputCls}>
+        {!onlyLeader && <option value="">— Ninguno —</option>}
+        {(onlyLeader ? led : projects).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+      {leader && (
+        <span className="mt-1 block rounded-lg bg-brand-50 px-2 py-1.5 text-xs text-brand-800">
+          📌 Diriges {led.map((p) => p.name).join(" y ")}: sus tareas puedes dejarlas a integrantes de cualquier área.
+        </span>
+      )}
+    </Label>
+  );
   const byUnit = flattenTree(units)
     .map(({ unit }) => ({ unit, people: members.filter((m) => m.unit_id === unit.id) }))
     .filter((g) => g.people.length);
@@ -60,8 +79,10 @@ export default function TaskFields({
               </label>
             </div>
           </fieldset>
+          {leader && projectField}
           <Label label="Para el área o subárea">
-            <select name="unit_id" required defaultValue={task?.unit_id} className={inputCls}>
+            <select name="unit_id" required={!leader} defaultValue={task?.unit_id ?? ""} className={inputCls}>
+              {leader && <option value="">🔄 La del responsable</option>}
               {tree.map(({ unit, depth }) => (
                 <option key={unit.id} value={unit.id}>
                   {"\u00a0\u00a0".repeat(depth)}{unit.kind === "subarea" ? "" : "▸ "}{unit.name}
@@ -121,12 +142,7 @@ export default function TaskFields({
       <Label label="Fecha límite">
         <input type="date" name="fecha_limite" defaultValue={task?.fecha_limite ?? ""} className={inputCls} />
       </Label>
-      <Label label="Proyecto">
-        <select name="project_id" defaultValue={task?.project_id ?? ""} className={inputCls}>
-          <option value="">— Ninguno —</option>
-          {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </Label>
+      {!(canAssign && leader) && projectField}
       <SafetyFields task={task} />
     </div>
   );

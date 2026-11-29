@@ -48,11 +48,38 @@ async function syncParticipants(supabase: Awaited<ReturnType<typeof requireWrite
   }
 }
 
+/**
+ * Área de la tarea. Quien dirige un proyecto puede dejarla «en el área del responsable»
+ * y solo puede usar áreas ajenas si la tarea es de su proyecto.
+ */
+async function unitFor(
+  me: Awaited<ReturnType<typeof requireWriter>>,
+  f: FormData,
+  fallback: string | null,
+): Promise<{ unit_id: string; leads: boolean }> {
+  const project_id = str(f, "project_id");
+  const leads = !!project_id && me.ledProjects.some((p) => p.id === project_id);
+  let unit_id = str(f, "unit_id");
+  if (!unit_id && me.ledProjects.length) {
+    if (f.get("modo") === "convocatoria") await failBack("Elige el área o subárea a la que va la convocatoria.");
+    const assignee = str(f, "assignee_id");
+    if (!assignee) await failBack("Elige al responsable, o el área de la tarea.");
+    const { data: who } = await me.supabase.from("members").select("unit_id").eq("id", assignee).maybeSingle();
+    unit_id = who?.unit_id ?? null;
+  }
+  unit_id = unit_id ?? fallback;
+  if (!unit_id) return failBack("Elige el área de la tarea.");
+  if (me.ledProjects.length && !leads && !me.manageable.has(unit_id) && unit_id !== me.member?.unit_id)
+    await failBack(`Para dejar tareas en otras áreas, elige el proyecto que diriges (${me.ledProjects.map((p) => p.name).join(", ")}).`);
+  return { unit_id, leads };
+}
+
 export async function createTask(formData: FormData) {
-  const { supabase, member, manageable, isAdmin } = await requireWriter();
+  const me = await requireWriter();
+  const { supabase, member, manageable, isAdmin } = me;
   if (!member && !isAdmin) await failBack("Tu cuenta no está vinculada a una ficha de integrante.");
-  const unit_id = str(formData, "unit_id") ?? member?.unit_id ?? await failBack("Elige una unidad.");
-  const isManager = manageable.has(unit_id);
+  const { unit_id, leads } = await unitFor(me, formData, member?.unit_id ?? null);
+  const isManager = manageable.has(unit_id) || leads;
   const convocatoria = isManager && formData.get("modo") === "convocatoria";
   const { data, error } = await supabase
     .from("tasks")
@@ -80,17 +107,23 @@ export async function createTask(formData: FormData) {
 }
 
 export async function updateTask(formData: FormData) {
-  const { supabase, member } = await requireWriter();
+  const me = await requireWriter();
+  const { supabase, member, manageable, ledProjects } = me;
   const id = Number(formData.get("id"));
   const convocatoria = formData.get("modo") === "convocatoria";
   const assignee = convocatoria ? null : str(formData, "assignee_id");
+  const { unit_id, leads } = await unitFor(me, formData, null);
+  if (!leads && !manageable.has(unit_id))
+    await failBack(ledProjects.length
+      ? `La tarea debe seguir siendo de ${ledProjects.map((p) => p.name).join(" o ")}, o de un área que diriges.`
+      : "Solo puedes mover la tarea a un área que diriges.");
   const { error } = await supabase
     .from("tasks")
     .update({
       convocatoria,
       title: str(formData, "title") ?? await failBack("Escribe un título."),
       description: str(formData, "description"),
-      unit_id: str(formData, "unit_id"),
+      unit_id,
       assignee_id: assignee,
       project_id: str(formData, "project_id"),
       tipo: str(formData, "tipo"),
