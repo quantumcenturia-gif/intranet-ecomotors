@@ -87,7 +87,19 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           <span className="text-sm font-medium text-amber-800">Revisar →</span>
         </Link>
       )}
-      {pwOk && <p className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">✅ Tu contraseña se ha cambiado correctamente.</p>}
+      {pwOk && (
+        <>
+          <p className="mb-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">✅ Tu contraseña se ha cambiado correctamente.</p>
+          <Link href="/guia" className="group mb-4 flex items-center gap-3 rounded-xl bg-black p-4 text-white transition hover:shadow-lg active:scale-[0.99]">
+            <span className="inline-block text-3xl animate-wiggle-slow">👋</span>
+            <span className="flex-1">
+              <span className="block font-bold">¿Primera vez aquí?</span>
+              <span className="text-sm text-neutral-300">Mira la guía rápida con fotos</span>
+            </span>
+            <ArrowRight className="h-5 w-5 text-brand-500 transition group-hover:translate-x-1" />
+          </Link>
+        </>
+      )}
 
       <div className="stagger mb-6 grid gap-4 sm:grid-cols-3">
         <Stat href="/tareas" icon={ListChecks} value={myTasks.data?.length ?? 0} label="Mis tareas abiertas" />
