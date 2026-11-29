@@ -4,7 +4,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BarChart3, Bell, Eye, HardHat, Loader2, Timer, FileBarChart, CalendarDays, ClipboardCheck, Clock, FileText, Home, ListChecks, LogOut, Megaphone, Menu, Rocket, Shield, User, Users, X } from "lucide-react";
+import { BarChart3, Bell, BookOpen, Eye, HardHat, Loader2, Timer, FileBarChart, CalendarDays, ClipboardCheck, Clock, FileText, Home, ListChecks, LogOut, Megaphone, Menu, Rocket, Shield, User, Users, X } from "lucide-react";
 
 const links = [
   { href: "/", label: "Inicio", icon: Home },
@@ -19,6 +19,7 @@ const links = [
   { href: "/proyectos", label: "Proyectos", icon: Rocket },
   { href: "/documentos", label: "Documentos", icon: FileText },
   { href: "/perfil", label: "Mi perfil", icon: User },
+  { href: "/guia", label: "Guía de uso", icon: BookOpen },
 ];
 const panelLink = { href: "/panel", label: "Panel de supervisión", icon: BarChart3 };
 const reportLink = { href: "/reportes", label: "Reportes", icon: FileBarChart };
