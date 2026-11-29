@@ -21,7 +21,7 @@ type Person = { id: string; full_name: string; avatar_url: string | null } | nul
 
 export default async function TareaPage({ params }: PageProps<"/tareas/[id]">) {
   const id = Number((await params).id);
-  const { supabase, member, units, manageable, isSafety } = await requireMe();
+  const { supabase, member, units, manageable, isSafety, ledProjects } = await requireMe();
 
   const { data: task, error } = await supabase
     .from("tasks")
@@ -52,7 +52,8 @@ export default async function TareaPage({ params }: PageProps<"/tareas/[id]">) {
   type Vol = { id: number; member_id: string; nota: string | null; estado: string; created_at: string; member: { id: string; full_name: string; avatar_url: string | null; unit_id: string } | null };
   const volunteers = (vols ?? []) as unknown as Vol[];
 
-  const canManage = manageable.has(task.unit_id);
+  // Gestiona la tarea quien dirige su área o quien dirige su proyecto (p. ej. HYDRA)
+  const canManage = manageable.has(task.unit_id) || ledProjects.some((p) => p.id === task.project_id);
   const { data: approver } = task.seguridad_por
     ? await supabase.from("members").select("full_name").eq("id", task.seguridad_por).maybeSingle()
     : { data: null };
@@ -422,7 +423,7 @@ export default async function TareaPage({ params }: PageProps<"/tareas/[id]">) {
               </summary>
               <form key={`e-${task.updated_at}`} action={updateTask} className="mt-4 space-y-4 [&_.sm\:grid-cols-2]:grid-cols-1">
                 <input type="hidden" name="id" value={task.id} />
-                <TaskFields task={task} units={units} manageable={manageable} members={members ?? []} projects={projects ?? []} canAssign participantIds={collaborators.map((c) => c.id)} />
+                <TaskFields task={task} units={units} manageable={manageable} members={members ?? []} projects={projects ?? []} canAssign participantIds={collaborators.map((c) => c.id)} leadProjects={ledProjects.map((p) => p.id)} />
                 <SubmitButton className={`${btnDark} w-full`}>Guardar cambios</SubmitButton>
               </form>
               <form action={deleteTask} className="mt-3">

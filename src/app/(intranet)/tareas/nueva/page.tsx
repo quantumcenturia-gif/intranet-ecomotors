@@ -10,7 +10,8 @@ import SubmitButton from "@/components/SubmitButton";
 export default async function NuevaTareaPage({ searchParams }: PageProps<"/tareas/nueva">) {
   const sp = await searchParams;
   const parentId = typeof sp.parent === "string" ? Number(sp.parent) : null;
-  const { supabase, member, units, manageable, isManager } = await requireMe();
+  const { supabase, member, units, manageable, isManager, ledProjects, canPublish } = await requireMe();
+  const onlyLeader = !isManager && ledProjects.length > 0;
 
   const [{ data: members }, { data: projects }, { data: parent }, { data: openTasks }] = await Promise.all([
     supabase.from("members").select("id,full_name,unit_id").eq("es_prueba", false).neq("estado", "Miembro retirado").order("full_name"),
@@ -21,7 +22,7 @@ export default async function NuevaTareaPage({ searchParams }: PageProps<"/tarea
     supabase.from("tasks").select("id,title").not("estado", "in", "(Completada y validada,Cancelada)").order("created_at", { ascending: false }).limit(200),
   ]);
 
-  if (!member && !isManager) {
+  if (!member && !canPublish) {
     return (
       <>
         <PageHeader icon={Plus} title="Nueva tarea" />
@@ -37,7 +38,11 @@ export default async function NuevaTareaPage({ searchParams }: PageProps<"/tarea
       <PageHeader
         icon={Plus}
         title={parent ? "Nueva subtarea" : "Nueva tarea"}
-        subtitle={isManager ? "Asigna trabajo a tu equipo" : "Registra una tarea propia para tu subárea"}
+        subtitle={
+          isManager ? "Asigna trabajo a tu equipo"
+          : onlyLeader ? `Deja tareas de ${ledProjects.map((p) => p.name).join(" y ")} a cualquier integrante`
+          : "Registra una tarea propia para tu subárea"
+        }
       />
       <form action={createTask} className={`${card} max-w-3xl space-y-5 p-6`}>
         {parent ? (
@@ -59,13 +64,17 @@ export default async function NuevaTareaPage({ searchParams }: PageProps<"/tarea
         )}
 
         <TaskFields
-          task={{ unit_id: parent?.unit_id ?? member?.unit_id, project_id: parent?.project_id ?? null }}
+          task={{
+            unit_id: parent?.unit_id ?? (onlyLeader ? undefined : member?.unit_id),
+            project_id: parent?.project_id ?? (onlyLeader ? ledProjects[0].id : null),
+          }}
           units={units}
           manageable={manageable}
           members={members ?? []}
           projects={projects ?? []}
-          canAssign={isManager}
-          defaultConvocatoria={!parent}
+          canAssign={canPublish}
+          defaultConvocatoria={!parent && !onlyLeader}
+          leadProjects={ledProjects.map((p) => p.id)}
         />
 
         <SubmitButton className={btnPrimary}>

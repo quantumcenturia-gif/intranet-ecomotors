@@ -22,6 +22,8 @@ export type Member = {
   profile_id: string | null;
 };
 
+export type LedProject = { id: string; name: string; emoji: string | null };
+
 export const MANAGER_ROLES = ["Supervisor/a", "Encargado/a"];
 
 /** Usuario actual con su ficha de miembro y permisos. Se calcula una vez por petición. */
@@ -55,10 +57,18 @@ export const getMe = cache(async () => {
       ? allUnits.map((u) => u.id)
       : [...(member && MANAGER_ROLES.includes(member.rol) ? subtree(allUnits, member.unit_id) : []), ...led],
   );
+  // Proyectos que dirige (p. ej. HYDRA): puede dejar tareas de ese proyecto a cualquier área.
+  // Si la columna aún no existe en la base de datos, simplemente no hay ninguno.
+  const lp = member
+    ? await supabase.from("projects").select("id,name,emoji").eq("lead_id", member.id).order("sort")
+    : { data: [], error: null };
+  const ledProjects = (lp.error ? [] : (lp.data ?? [])) as LedProject[];
   const preview = !!member?.es_prueba;
   // Seguridad = quien dirige el área de Seguridad (y coordinación)
   const isSafety = manageable.has("seguridad");
-  return { supabase, user, profile, member, units: allUnits, isAdmin, isManager, manageable, realAdmin, preview, isSafety };
+  // Puede publicar tareas para otras personas (encargado/a de área o de proyecto)
+  const canPublish = isManager || ledProjects.length > 0;
+  return { supabase, user, profile, member, units: allUnits, isAdmin, isManager, manageable, realAdmin, preview, isSafety, ledProjects, canPublish };
 });
 
 export async function requireMe() {

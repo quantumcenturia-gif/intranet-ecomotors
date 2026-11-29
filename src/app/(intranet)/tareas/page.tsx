@@ -13,15 +13,16 @@ const OPEN = (t: TaskRow) => !["Completada y validada", "Cancelada"].includes(t.
 
 export default async function TareasPage({ searchParams }: PageProps<"/tareas">) {
   const sp = await searchParams;
-  const vistas = ["mias", "convocatorias", "equipo", "areas"] as const;
+  const vistas = ["mias", "convocatorias", "proyecto", "equipo", "areas"] as const;
   const vista = (vistas as readonly string[]).includes(String(sp.vista)) ? (sp.vista as (typeof vistas)[number]) : "mias";
   const unidad = typeof sp.unidad === "string" ? sp.unidad : "";
   const estado = typeof sp.estado === "string" ? sp.estado : "";
-  const { supabase, member, units, manageable, isManager } = await requireMe();
+  const { supabase, member, units, manageable, isManager, ledProjects, canPublish } = await requireMe();
 
   let q = supabase.from("tasks").select(TASK_SELECT).order("fecha_limite", { ascending: true, nullsFirst: false }).limit(500);
   if (vista === "mias") q = q.or(mineFilter(member?.id ?? "00000000-0000-0000-0000-000000000000", await participantTaskIds(supabase, member?.id)));
   if (vista === "convocatorias") q = q.eq("convocatoria", true);
+  if (vista === "proyecto") q = q.in("project_id", ledProjects.length ? ledProjects.map((p) => p.id) : ["-"]);
   if (unidad && vista !== "areas") q = q.in("unit_id", subtree(units, unidad));
   if (estado && estado !== "Atrasada") q = q.eq("estado", estado);
   const { data, error } = await q.returns<TaskRow[]>();
@@ -64,9 +65,9 @@ export default async function TareasPage({ searchParams }: PageProps<"/tareas">)
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageHeader icon={ListChecks} title="Tareas" subtitle="Publica convocatorias para un área, asigna y sigue el avance" />
-        {(isManager || member) && (
+        {(canPublish || member) && (
           <Link href="/tareas/nueva" className={btnPrimary}>
-            <Plus className="h-4 w-4" /> {isManager ? "Publicar tarea" : "Nueva tarea propia"}
+            <Plus className="h-4 w-4" /> {canPublish ? "Publicar tarea" : "Nueva tarea propia"}
           </Link>
         )}
       </div>
@@ -75,6 +76,7 @@ export default async function TareasPage({ searchParams }: PageProps<"/tareas">)
         <div className="flex flex-wrap gap-1 rounded-xl bg-neutral-100 p-1">
           {tab("mias", "Mis tareas")}
           {tab("convocatorias", "📣 Convocatorias", convCount ?? 0)}
+          {ledProjects.length > 0 && tab("proyecto", ledProjects.length === 1 ? `${ledProjects[0].emoji ?? "🚀"} ${ledProjects[0].name}` : "🚀 Mis proyectos")}
           {tab("equipo", isManager ? "Mi equipo" : "Mi subárea")}
           {tab("areas", "Por áreas")}
         </div>
@@ -136,7 +138,7 @@ export default async function TareasPage({ searchParams }: PageProps<"/tareas">)
       ) : (
         <TaskList
           tasks={tasks}
-          empty={vista === "mias" ? "No tienes tareas abiertas 🎉" : vista === "convocatorias" ? "No hay convocatorias abiertas para tu área." : "No hay tareas con estos filtros."}
+          empty={vista === "mias" ? "No tienes tareas abiertas 🎉" : vista === "convocatorias" ? "No hay convocatorias abiertas para tu área." : vista === "proyecto" ? "Aún no hay tareas abiertas de tu proyecto. Usa «Publicar tarea»." : "No hay tareas con estos filtros."}
         />
       )}
     </>
