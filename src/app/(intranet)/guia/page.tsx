@@ -8,12 +8,12 @@ import { GUIA, type GuiaSectionId, type GuiaStep } from "@/data/guia";
 
 export default async function GuiaPage({ searchParams }: PageProps<"/guia">) {
   const sp = await searchParams;
-  const { isAdmin, isManager, isSafety } = await requireMe();
+  const { isAdmin, isSafety, canPublish } = await requireMe();
 
   const visible = GUIA.filter(
-    (s) => s.id === "todos" || (s.id === "encargados" && isManager) || (s.id === "seguridad" && isSafety) || (s.id === "coordinacion" && isAdmin),
+    (s) => s.id === "todos" || (s.id === "encargados" && canPublish) || (s.id === "seguridad" && isSafety) || (s.id === "coordinacion" && isAdmin),
   );
-  const fallback: GuiaSectionId = isAdmin ? "todos" : isSafety ? "seguridad" : isManager ? "encargados" : "todos";
+  const fallback: GuiaSectionId = isAdmin ? "todos" : isSafety ? "seguridad" : canPublish ? "encargados" : "todos";
   const section = visible.find((s) => s.id === sp.rol) ?? visible.find((s) => s.id === fallback) ?? visible[0];
   const shots = section.steps.filter((s): s is Extract<GuiaStep, { kind: "shot" }> => s.kind === "shot");
 
