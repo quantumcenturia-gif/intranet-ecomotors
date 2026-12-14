@@ -13,6 +13,9 @@ export const CHOCO = {
   video: "muUj06-yQo0",
 };
 
+/** Cómo llegar (Google Maps) */
+export const MAPA = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("Facultad de Ingeniería Mecánica UNI, Lima");
+
 /** Hasta cuándo se muestra en el menú y en el inicio (20 dic 2026, 00:00 en Lima). */
 export const CHOCO_VISIBLE_HASTA = Date.parse("2026-12-20T05:00:00Z");
 export const chocoVisible = () => Date.now() < CHOCO_VISIBLE_HASTA;
