@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { safeNext } from "@/lib/choco";
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -29,12 +30,16 @@ export async function proxy(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
   const isLogin = path.startsWith("/login");
-  const isPublic = isLogin || path.startsWith("/recuperar") || path.startsWith("/auth/");
+  // /activar: página para crear la contraseña desde el enlace del correo (sin sesión)
+  const isPublic = isLogin || path.startsWith("/recuperar") || path.startsWith("/auth/") || path.startsWith("/activar");
   if (!user && !isPublic) {
-    return NextResponse.redirect(new URL("/login", request.url));
+    // Tras iniciar sesión vuelve a la página que se quería abrir (p. ej. /chocoemu desde el correo)
+    const login = new URL("/login", request.url);
+    if (path !== "/" && request.method === "GET") login.searchParams.set("next", path + request.nextUrl.search);
+    return NextResponse.redirect(login);
   }
   if (user && (isLogin || path.startsWith("/recuperar"))) {
-    return NextResponse.redirect(new URL("/", request.url));
+    return NextResponse.redirect(new URL(safeNext(request.nextUrl.searchParams.get("next")) ?? "/", request.url));
   }
   return response;
 }
