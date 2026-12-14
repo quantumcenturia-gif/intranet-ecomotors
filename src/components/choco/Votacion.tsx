@@ -89,7 +89,7 @@ export default function Votacion({
         </div>
         <p className="mt-2 text-xs text-[#9A9AA0]">
           {abierta
-            ? `Un voto por nominación. Nadie más ve por quién votas. Puedes cambiarlos hasta ${cierreTexto}.`
+            ? `Un voto por nominación. Nadie más ve por quién votas. Puedes cambiarlos hasta ${cierreTexto}`
             : "La votación está cerrada. Los resultados se anuncian en la ChocoEMU."}
         </p>
       </div>

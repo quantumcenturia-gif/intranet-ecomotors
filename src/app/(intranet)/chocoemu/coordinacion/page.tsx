@@ -157,9 +157,9 @@ export default async function CoordinacionChoco() {
       <section className="mb-8">
         <h2 className="mb-2 flex items-center gap-2 text-lg font-bold"><Trophy className="h-5 w-5 text-[#D7141E]" /> Votación</h2>
         <p className="mb-3 text-sm text-neutral-600">
-          <b>{p0.votantes}</b> de {personas.length} personas ya votaron · {p0.votos} votos en total
+          <b>{p0.votantes}</b> de {personas.length} personas ya votaron · {p0.votos} {p0.votos === 1 ? "voto" : "votos"} en total
           {p0.votantes > 0 && <> · en promedio {Math.round(p0.votos / p0.votantes)} de {totalNoms} nominaciones por persona</>}.
-          Cierra el <b>{fmtLima(config.votacion_cierre)}</b>.
+          Cierra el <b>{fmtLima(config.votacion_cierre)}</b>
         </p>
         <details className={`${card} group`}>
           <summary className="flex items-center justify-between px-4 py-3 text-sm font-semibold">
@@ -208,28 +208,16 @@ export default async function CoordinacionChoco() {
           No tienen cuenta, nunca iniciaron sesión o no cambiaron la contraseña provisional. En vez de enviarles una contraseña,
           el correo les lleva <b>un enlace personal para crear la suya</b>.
         </p>
-        {sinAcceso.length > 0 && (
-          <div className={`${card} mb-3 max-h-80 overflow-y-auto`}>
-            <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
-                <tr><th className="px-3 py-2">Nombre</th><th className="px-3 py-2">Correo</th><th className="hidden px-3 py-2 md:table-cell">Área</th><th className="px-3 py-2">Situación</th></tr>
-              </thead>
-              <tbody>
-                {sinAcceso.map((s) => (
-                  <tr key={s.member_id} className="border-t border-neutral-100">
-                    <td className="px-3 py-1.5 font-medium">{s.full_name}</td>
-                    <td className="break-all px-3 py-1.5 text-neutral-600">{s.email}</td>
-                    <td className="hidden px-3 py-1.5 text-neutral-500 md:table-cell">{area(s.unit_id)}</td>
-                    <td className="px-3 py-1.5 text-xs text-neutral-500">
-                      {!s.tiene_cuenta ? "Sin cuenta" : !s.ultimo_acceso ? "Nunca inició sesión" : "No cambió la contraseña provisional"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <Invitaciones todos={todosCorreo} sinAcceso={sinAcceso.length} />
+        <Invitaciones
+          todos={todosCorreo}
+          sinAcceso={sinAcceso.map((s) => ({
+            member_id: s.member_id,
+            full_name: s.full_name,
+            email: s.email,
+            area: area(s.unit_id),
+            situacion: !s.tiene_cuenta ? "Sin cuenta" : !s.ultimo_acceso ? "Nunca inició sesión" : "No cambió la contraseña provisional",
+          }))}
+        />
         <p className="mt-2 text-xs text-neutral-500">
           La «lista para el correo» trae a todos los miembros activos con correo ({todosCorreo.length}); la columna «enlace» solo
           está llena para quienes nunca entraron. Esa lista es privada: no la subas a grupos ni carpetas compartidas.

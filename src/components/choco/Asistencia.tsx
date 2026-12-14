@@ -40,10 +40,10 @@ export default function Asistencia({
           </p>
         )}
         {guardado !== null && !faltaConfirmar && (
-          <p className="flex items-center gap-2 text-sm text-emerald-700">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-emerald-700">
             <Check className="h-4 w-4" />
-            {guardado ? "Tu respuesta: ¡Sí, vas!" : "Tu respuesta: no podrás ir."}
-            {abierto && <span className="text-neutral-500">Puedes cambiarla hasta el día del evento.</span>}
+            <b>{guardado ? "Tu respuesta: ¡Sí, vas!" : "Tu respuesta: no podrás ir."}</b>
+            {abierto && <span className="w-full text-neutral-500 sm:w-auto">Puedes cambiarla hasta el día del evento.</span>}
           </p>
         )}
 
@@ -99,7 +99,7 @@ export default function Asistencia({
               {pending && <Loader2 className="h-4 w-4 animate-spin" />} Confirmar
             </button>
             {state?.ok && <span className="animate-rise text-sm font-medium text-emerald-700">✅ ¡Guardado!</span>}
-            <span className="text-xs text-neutral-500">Puedes cambiarla hasta {cierreTexto}.</span>
+            <span className="text-xs text-neutral-500">Puedes cambiarla hasta {cierreTexto}</span>
           </div>
         )}
       </form>

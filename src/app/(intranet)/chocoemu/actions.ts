@@ -81,10 +81,16 @@ export async function guardarConfig(formData: FormData) {
 
 export type Invitacion = { member_id: string; full_name: string; email: string; enlace: string };
 
-/** Crea enlaces nuevos para quienes nunca entraron (los anteriores dejan de servir). */
-export async function crearInvitaciones(): Promise<{ error?: string; filas?: Invitacion[] }> {
+/**
+ * Crea enlaces nuevos para quienes nunca entraron (o solo para una persona).
+ * El enlace anterior sin usar de cada persona incluida deja de servir.
+ */
+export async function crearInvitaciones(memberId?: string): Promise<{ error?: string; filas?: Invitacion[] }> {
   const { supabase } = await requireCoord();
-  const { data, error } = await supabase.rpc("admin_crear_invitaciones", { p_dias: 21 });
+  const { data, error } = await supabase.rpc(
+    "admin_crear_invitaciones",
+    memberId ? { p_dias: 21, p_member: memberId } : { p_dias: 21 },
+  );
   if (error) return { error: explica(error.message) };
   const origin = await siteOrigin();
   const filas = ((data ?? []) as { member_id: string; full_name: string; email: string; token: string }[]).map((r) => ({
