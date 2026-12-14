@@ -1,0 +1,293 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { ArrowLeft, Settings, Trophy, UserX, Users } from "lucide-react";
+import Avatar from "@/components/Avatar";
+import SubmitButton from "@/components/SubmitButton";
+import { CopiarBoton, CsvBoton } from "@/components/choco/Exportar";
+import Invitaciones from "@/components/choco/Invitaciones";
+import { display } from "@/components/choco/fonts";
+import { btnPrimary, card, inputCls } from "@/components/ui";
+import { requireMe } from "@/lib/me";
+import { BLOQUES, fmtLima, toLimaInput, type ChocoConfig, type Nominacion, type Rsvp } from "@/lib/choco";
+import { guardarConfig } from "../actions";
+
+export const metadata = { title: "ChocoEMU · Coordinación" };
+
+type Persona = { id: string; full_name: string; unit_id: string; email: string | null; avatar_url: string | null };
+type Resultado = { nominacion_id: number; nominee_id: string; full_name: string; avatar_url: string | null; votos: number; puesto: number };
+type SinAcceso = { member_id: string; full_name: string; email: string; unit_id: string; tiene_cuenta: boolean; ultimo_acceso: string | null };
+
+const MEDALLA = ["🥇", "🥈", "🥉"];
+
+export default async function CoordinacionChoco() {
+  await connection();
+  const { supabase, isAdmin, units } = await requireMe();
+  if (!isAdmin) redirect("/chocoemu");
+
+  const [cfg, gente, rsvps, noms, res, part, sin] = await Promise.all([
+    supabase.from("choco_config").select("evento_inicio,votacion_cierre,autovoto").eq("id", 1).maybeSingle<ChocoConfig>(),
+    supabase.from("members").select("id,full_name,unit_id,email,avatar_url").eq("estado", "Activo").eq("es_prueba", false).order("full_name").returns<Persona[]>(),
+    supabase.from("choco_rsvp").select("*").returns<Rsvp[]>(),
+    supabase.from("choco_nominaciones").select("*").order("id").returns<Nominacion[]>(),
+    supabase.rpc("choco_resultados"),
+    supabase.rpc("choco_participacion"),
+    supabase.rpc("admin_sin_acceso"),
+  ]);
+
+  if (cfg.error || !cfg.data) {
+    return (
+      <p className={`${card} p-5 text-sm text-neutral-600`}>
+        Falta activar ChocoEMU en la base de datos (archivo <code>supabase/13_chocoemu.sql</code>).
+      </p>
+    );
+  }
+  const config = cfg.data;
+  const area = (id: string) => units.find((u) => u.id === id)?.name ?? "";
+  const personas = gente.data ?? [];
+  const resp = new Map((rsvps.data ?? []).map((r) => [r.member_id, r]));
+  const van = personas.filter((p) => resp.get(p.id)?.asistira === true);
+  const noVan = personas.filter((p) => resp.get(p.id)?.asistira === false);
+  const sinResp = personas.filter((p) => !resp.has(p.id));
+  const acomp = van.reduce((s, p) => s + (resp.get(p.id)?.acompanantes ?? 0), 0);
+  const porciones = van.length + acomp;
+  const conRestr = van.filter((p) => resp.get(p.id)?.restricciones);
+  const p0 = ((part.data ?? []) as { votantes: number; votos: number }[])[0] ?? { votantes: 0, votos: 0 };
+  const totalNoms = noms.data?.length ?? 25;
+
+  const textoLista = [
+    `🍫 ChocoEMU 2026 — asistencia`,
+    ``,
+    `✅ Van: ${van.length} (+${acomp} acompañantes) → ${porciones} porciones`,
+    ...van.map((p, i) => {
+      const r = resp.get(p.id)!;
+      return `${i + 1}. ${p.full_name}${r.acompanantes ? ` (+${r.acompanantes})` : ""}${r.restricciones ? ` — ${r.restricciones}` : ""}`;
+    }),
+    ``,
+    `❌ No van: ${noVan.length}`,
+    ...noVan.map((p, i) => `${i + 1}. ${p.full_name}`),
+    ``,
+    `⏳ Sin responder: ${sinResp.length}`,
+    ...sinResp.map((p, i) => `${i + 1}. ${p.full_name}`),
+  ].join("\n");
+  const csvAsistencia: (string | number | null)[][] = [
+    ["Nombre", "Área", "Respuesta", "Acompañantes", "Porciones", "Restricciones", "Respondió"],
+    ...personas.map((p) => {
+      const r = resp.get(p.id);
+      return [
+        p.full_name, area(p.unit_id),
+        r ? (r.asistira ? "Sí va" : "No va") : "Sin responder",
+        r?.asistira ? r.acompanantes : "",
+        r?.asistira ? 1 + r.acompanantes : "",
+        r?.restricciones ?? "",
+        r ? fmtLima(r.updated_at) : "",
+      ];
+    }),
+  ];
+
+  const podios = new Map<number, Resultado[]>();
+  for (const r of (res.data ?? []) as Resultado[]) podios.set(r.nominacion_id, [...(podios.get(r.nominacion_id) ?? []), r]);
+  const textoResultados = (noms.data ?? [])
+    .map((n) => {
+      const p = podios.get(n.id) ?? [];
+      const linea = [1, 2, 3]
+        .map((k) => p.filter((r) => r.puesto === k).map((r) => `${MEDALLA[k - 1]} ${r.full_name} (${r.votos})`).join(" · "))
+        .filter(Boolean)
+        .join("  ");
+      return `${n.id}. ${n.titulo}: ${linea || "sin votos"}`;
+    })
+    .join("\n");
+
+  const sinAcceso = (sin.data ?? []) as SinAcceso[];
+  const todosCorreo = personas.filter((p) => p.email).map((p) => ({ member_id: p.id, nombre: p.full_name, correo: p.email! }));
+
+  return (
+    <>
+      <Link href="/chocoemu" className="mb-3 inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-800">
+        <ArrowLeft className="h-4 w-4" /> Volver a ChocoEMU
+      </Link>
+      <h1 className={`${display.className} mb-1 text-2xl font-black uppercase`}>
+        ChocoEMU <span className="text-[#D7141E]">· Coordinación</span>
+      </h1>
+      <p className="mb-6 text-sm text-neutral-500">Solo coordinación ve esta página. Los votos de cada persona no se muestran a nadie.</p>
+
+      {/* ---------- Asistencia ---------- */}
+      <section className="mb-8">
+        <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Tile n={van.length} label="Van" tono="text-emerald-600" />
+          <Tile n={noVan.length} label="No van" tono="text-neutral-700" />
+          <Tile n={sinResp.length} label="Sin responder" tono="text-amber-600" />
+          <Tile n={porciones} label={`Porciones (incluye ${acomp} acompañantes)`} tono="text-[#D7141E]" />
+        </div>
+        <div className="mb-3 flex flex-wrap gap-2">
+          <CopiarBoton texto={textoLista} label="Copiar lista (WhatsApp)" />
+          <CsvBoton filas={csvAsistencia} nombre="chocoemu-asistencia.csv" label="Descargar asistencia (CSV)" />
+        </div>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Lista titulo={`✅ Van (${van.length})`} vacio="Nadie todavía.">
+            {van.map((p) => {
+              const r = resp.get(p.id)!;
+              return (
+                <Fila key={p.id} p={p} extra={area(p.unit_id)}>
+                  {r.acompanantes > 0 && <span className="rounded-full bg-emerald-100 px-1.5 text-xs text-emerald-700">+{r.acompanantes}</span>}
+                </Fila>
+              );
+            })}
+          </Lista>
+          <Lista titulo={`❌ No van (${noVan.length})`} vacio="Nadie.">
+            {noVan.map((p) => <Fila key={p.id} p={p} extra={area(p.unit_id)} />)}
+          </Lista>
+          <Lista titulo={`⏳ Sin responder (${sinResp.length})`} vacio="¡Todos respondieron!">
+            {sinResp.map((p) => <Fila key={p.id} p={p} extra={area(p.unit_id)} />)}
+          </Lista>
+        </div>
+        {conRestr.length > 0 && (
+          <div className={`${card} mt-3 p-4`}>
+            <h3 className="mb-2 text-sm font-semibold">🥗 Restricciones alimentarias ({conRestr.length})</h3>
+            <ul className="space-y-1 text-sm">
+              {conRestr.map((p) => (
+                <li key={p.id}><b>{p.full_name}:</b> {resp.get(p.id)!.restricciones}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      {/* ---------- Votación ---------- */}
+      <section className="mb-8">
+        <h2 className="mb-2 flex items-center gap-2 text-lg font-bold"><Trophy className="h-5 w-5 text-[#D7141E]" /> Votación</h2>
+        <p className="mb-3 text-sm text-neutral-600">
+          <b>{p0.votantes}</b> de {personas.length} personas ya votaron · {p0.votos} votos en total
+          {p0.votantes > 0 && <> · en promedio {Math.round(p0.votos / p0.votantes)} de {totalNoms} nominaciones por persona</>}.
+          Cierra el <b>{fmtLima(config.votacion_cierre)}</b>.
+        </p>
+        <details className={`${card} group`}>
+          <summary className="flex items-center justify-between px-4 py-3 text-sm font-semibold">
+            🏆 Ver resultados (podio de cada nominación)
+          </summary>
+          <div className="border-t border-neutral-100 p-4">
+            <div className="mb-3"><CopiarBoton texto={textoResultados} label="Copiar resultados" /></div>
+            {BLOQUES.map((b) => {
+              const lista = (noms.data ?? []).filter((n) => n.bloque === b.nombre);
+              if (!lista.length) return null;
+              return (
+                <div key={b.nombre} className="mb-5">
+                  <h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-neutral-500">{b.emoji} {b.nombre}</h3>
+                  <div className="grid gap-2 md:grid-cols-2">
+                    {lista.map((n) => {
+                      const p = podios.get(n.id) ?? [];
+                      return (
+                        <div key={n.id} className="rounded-lg border border-neutral-200 p-3">
+                          <p className={`${display.className} mb-1.5 text-sm font-black uppercase`}>{n.id}. {n.titulo}</p>
+                          {p.length === 0 && <p className="text-xs text-neutral-400">Sin votos aún.</p>}
+                          <ol className="space-y-1">
+                            {p.map((r) => (
+                              <li key={r.nominee_id} className="flex items-center gap-2 text-sm">
+                                <span className="w-5 text-center">{MEDALLA[r.puesto - 1]}</span>
+                                <Avatar name={r.full_name} src={r.avatar_url} size={22} />
+                                <span className="min-w-0 flex-1 truncate">{r.full_name}</span>
+                                <span className="text-xs font-semibold text-neutral-500">{r.votos} {r.votos === 1 ? "voto" : "votos"}</span>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      </section>
+
+      {/* ---------- Quienes nunca entraron ---------- */}
+      <section className="mb-8">
+        <h2 className="mb-2 flex items-center gap-2 text-lg font-bold"><UserX className="h-5 w-5 text-[#D7141E]" /> Quienes nunca entraron ({sinAcceso.length})</h2>
+        <p className="mb-3 text-sm text-neutral-600">
+          No tienen cuenta, nunca iniciaron sesión o no cambiaron la contraseña provisional. En vez de enviarles una contraseña,
+          el correo les lleva <b>un enlace personal para crear la suya</b>.
+        </p>
+        {sinAcceso.length > 0 && (
+          <div className={`${card} mb-3 max-h-80 overflow-y-auto`}>
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
+                <tr><th className="px-3 py-2">Nombre</th><th className="px-3 py-2">Correo</th><th className="hidden px-3 py-2 md:table-cell">Área</th><th className="px-3 py-2">Situación</th></tr>
+              </thead>
+              <tbody>
+                {sinAcceso.map((s) => (
+                  <tr key={s.member_id} className="border-t border-neutral-100">
+                    <td className="px-3 py-1.5 font-medium">{s.full_name}</td>
+                    <td className="break-all px-3 py-1.5 text-neutral-600">{s.email}</td>
+                    <td className="hidden px-3 py-1.5 text-neutral-500 md:table-cell">{area(s.unit_id)}</td>
+                    <td className="px-3 py-1.5 text-xs text-neutral-500">
+                      {!s.tiene_cuenta ? "Sin cuenta" : !s.ultimo_acceso ? "Nunca inició sesión" : "No cambió la contraseña provisional"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Invitaciones todos={todosCorreo} sinAcceso={sinAcceso.length} />
+        <p className="mt-2 text-xs text-neutral-500">
+          La «lista para el correo» trae a todos los miembros activos con correo ({todosCorreo.length}); la columna «enlace» solo
+          está llena para quienes nunca entraron. Esa lista es privada: no la subas a grupos ni carpetas compartidas.
+        </p>
+      </section>
+
+      {/* ---------- Configuración ---------- */}
+      <section className={`${card} mb-8 p-5`}>
+        <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><Settings className="h-5 w-5 text-neutral-500" /> Fechas y reglas</h2>
+        <form action={guardarConfig} className="grid gap-4 md:grid-cols-2">
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-neutral-500">Cierre de la votación (hora de Lima)</span>
+            <input type="datetime-local" name="votacion_cierre" required defaultValue={toLimaInput(config.votacion_cierre)} className={inputCls} />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-neutral-500">Inicio del evento (se cierra la confirmación)</span>
+            <input type="datetime-local" name="evento_inicio" required defaultValue={toLimaInput(config.evento_inicio)} className={inputCls} />
+          </label>
+          <label className="flex items-start gap-2 text-sm md:col-span-2">
+            <input type="checkbox" name="autovoto" defaultChecked={config.autovoto} className="mt-0.5 h-4 w-4 accent-[#D7141E]" />
+            <span>Permitir votar por uno/a mismo/a <span className="text-neutral-500">(por defecto, no)</span></span>
+          </label>
+          <div className="md:col-span-2">
+            <SubmitButton className={btnPrimary} pendingText="Guardando…">Guardar</SubmitButton>
+          </div>
+        </form>
+      </section>
+
+      <p className="flex items-center gap-2 text-xs text-neutral-400"><Users className="h-4 w-4" /> Participan los {personas.length} miembros con estado «Activo».</p>
+    </>
+  );
+}
+
+function Tile({ n, label, tono }: { n: number; label: string; tono: string }) {
+  return (
+    <div className={`${card} p-4`}>
+      <p className={`${display.className} text-3xl font-black ${tono}`}>{n}</p>
+      <p className="text-xs text-neutral-500">{label}</p>
+    </div>
+  );
+}
+
+function Lista({ titulo, vacio, children }: { titulo: string; vacio: string; children: React.ReactNode[] }) {
+  return (
+    <div className={`${card} p-3`}>
+      <h3 className="mb-2 text-sm font-semibold">{titulo}</h3>
+      {children.length === 0 ? <p className="text-xs text-neutral-400">{vacio}</p> : <ul className="max-h-80 space-y-1 overflow-y-auto">{children}</ul>}
+    </div>
+  );
+}
+
+function Fila({ p, extra, children }: { p: Persona; extra: string; children?: React.ReactNode }) {
+  return (
+    <li className="flex items-center gap-2 text-sm">
+      <Avatar name={p.full_name} src={p.avatar_url} size={24} />
+      <span className="min-w-0 flex-1 truncate">{p.full_name}</span>
+      {children}
+      <span className="hidden shrink-0 text-[11px] text-neutral-400 sm:inline">{extra}</span>
+    </li>
+  );
+}

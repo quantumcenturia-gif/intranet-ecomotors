@@ -16,7 +16,9 @@ export default function LoginPage() {
 }
 
 function LoginForm() {
-  const linkError = useSearchParams().get("error") === "enlace";
+  const params = useSearchParams();
+  const linkError = params.get("error") === "enlace";
+  const next = params.get("next") ?? "";
   const [state, action, pending] = useActionState(login, undefined);
 
   return (
@@ -33,6 +35,7 @@ function LoginForm() {
         </div>
 
         <form action={action} className="space-y-4">
+          <input type="hidden" name="next" value={next} />
           <Field label="Email" name="email" type="email" />
           <Field label="Contraseña" name="password" type="password" minLength={6} />
 

@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { safeNext } from "@/lib/choco";
 
 export type AuthState = { error?: string; message?: string; done?: boolean } | undefined;
 
@@ -13,7 +14,7 @@ export async function login(_: AuthState, formData: FormData): Promise<AuthState
     password: String(formData.get("password")),
   });
   if (error) return { error: "Email o contraseña incorrectos." };
-  redirect("/");
+  redirect(safeNext(formData.get("next")) ?? "/");
 }
 
 export async function signup(_: AuthState, formData: FormData): Promise<AuthState> {

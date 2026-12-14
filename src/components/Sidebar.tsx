@@ -4,7 +4,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BarChart3, Bell, BookOpen, Eye, HardHat, Loader2, Timer, FileBarChart, CalendarDays, ClipboardCheck, Clock, FileText, Home, ListChecks, LogOut, Megaphone, Menu, Rocket, Shield, User, Users, X } from "lucide-react";
+import { BarChart3, Bell, BookOpen, Eye, HardHat, Loader2, Timer, FileBarChart, CalendarDays, ClipboardCheck, Clock, FileText, Home, ListChecks, LogOut, Megaphone, Menu, Rocket, Shield, Trophy, User, Users, X } from "lucide-react";
 
 const links = [
   { href: "/", label: "Inicio", icon: Home },
@@ -26,10 +26,11 @@ const reportLink = { href: "/reportes", label: "Reportes", icon: FileBarChart };
 const adminLink = { href: "/admin", label: "Administración", icon: Shield };
 const previewLink = { href: "/vista-previa", label: "Ver como…", icon: Eye };
 const pilotsLink = { href: "/pilotos", label: "Pilotos", icon: Timer };
+const chocoLink = { href: "/chocoemu", label: "ChocoEMU 2026 🍫", icon: Trophy };
 
 export default function Sidebar({
-  name, role, isAdmin, isManager, realAdmin, unread, pilots = false,
-}: { name: string; role: string; isAdmin: boolean; isManager: boolean; realAdmin: boolean; unread: number; pilots?: boolean }) {
+  name, role, isAdmin, isManager, realAdmin, unread, pilots = false, choco = false,
+}: { name: string; role: string; isAdmin: boolean; isManager: boolean; realAdmin: boolean; unread: number; pilots?: boolean; choco?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
@@ -82,7 +83,7 @@ export default function Sidebar({
         <div className="checkered animate-flag mx-5 hidden h-2 shrink-0 rounded-sm opacity-80 md:block" />
 
         <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
-          {[...links.slice(0, 2), ...(pilots ? [pilotsLink] : []), ...links.slice(2), ...(isManager ? [panelLink, reportLink] : []), ...(isAdmin ? [adminLink] : []), ...(realAdmin ? [previewLink] : [])].map(({ href, label, icon: Icon }) => {
+          {[links[0], ...(choco ? [chocoLink] : []), links[1], ...(pilots ? [pilotsLink] : []), ...links.slice(2), ...(isManager ? [panelLink, reportLink] : []), ...(isAdmin ? [adminLink] : []), ...(realAdmin ? [previewLink] : [])].map(({ href, label, icon: Icon }) => {
             const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
             return (
               <Link

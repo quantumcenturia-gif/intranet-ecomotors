@@ -5,6 +5,7 @@ import Sidebar from "@/components/Sidebar";
 import ActionError from "@/components/ActionError";
 import PageTransition from "@/components/PageTransition";
 import { getMe } from "@/lib/me";
+import { chocoVisible } from "@/lib/choco";
 import { stopPreview } from "./vista-previa/actions";
 import SubmitButton from "@/components/SubmitButton";
 
@@ -43,6 +44,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
         realAdmin={realAdmin && !preview}
         unread={unread ?? 0}
         pilots={member?.unit_id === "pilotos" || manageable.has("pilotos")}
+        choco={chocoVisible()}
       />
       <main className="min-w-0 flex-1 p-4 md:p-8 print:p-0">
         <div className="mx-auto max-w-5xl">
