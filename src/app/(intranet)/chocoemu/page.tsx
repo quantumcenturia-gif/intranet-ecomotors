@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { BarChart3 } from "lucide-react";
 import ChocoHero from "@/components/choco/Hero";
+import ChocoVideo from "@/components/choco/Video";
 import Asistencia from "@/components/choco/Asistencia";
 import Votacion from "@/components/choco/Votacion";
 import { requireMe } from "@/lib/me";
@@ -57,6 +58,8 @@ export default async function ChocoPage({ searchParams }: PageProps<"/chocoemu">
   return (
     <>
       <ChocoHero eventoInicio={config.evento_inicio} />
+
+      <ChocoVideo />
 
       {sp.bienvenida === "1" && (
         <p role="status" className="mb-6 animate-rise rounded-xl border-l-4 border-emerald-500 bg-emerald-50 p-4 text-sm text-emerald-900">
