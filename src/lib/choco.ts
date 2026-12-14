@@ -9,6 +9,8 @@ export const CHOCO = {
   lugar: "FIM-UNI · 3.er piso",
   salon: "Salón 340",
   lema: "Más que un equipo… una familia",
+  /** Video del evento en YouTube (no listado) */
+  video: "muUj06-yQo0",
 };
 
 /** Hasta cuándo se muestra en el menú y en el inicio (20 dic 2026, 00:00 en Lima). */
