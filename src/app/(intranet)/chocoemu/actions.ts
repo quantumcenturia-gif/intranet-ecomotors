@@ -101,3 +101,11 @@ export async function crearInvitaciones(memberId?: string): Promise<{ error?: st
   }));
   return { filas };
 }
+
+/** Borra una respuesta de invitado externo (duplicados o spam). */
+export async function borrarInvitado(formData: FormData) {
+  const { supabase } = await requireCoord();
+  const { error } = await supabase.from("choco_invitados").delete().eq("id", Number(formData.get("id")));
+  if (error) await failBack(explica(error.message));
+  revalidatePath("/chocoemu/coordinacion");
+}

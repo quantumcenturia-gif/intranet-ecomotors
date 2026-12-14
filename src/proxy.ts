@@ -30,8 +30,8 @@ export async function proxy(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
   const isLogin = path.startsWith("/login");
-  // /activar: página para crear la contraseña desde el enlace del correo (sin sesión)
-  const isPublic = isLogin || path.startsWith("/recuperar") || path.startsWith("/auth/") || path.startsWith("/activar");
+  // /activar: crear la contraseña desde el enlace del correo · /invitacion: invitados externos (sin sesión)
+  const isPublic = isLogin || path.startsWith("/recuperar") || path.startsWith("/auth/") || path.startsWith("/activar") || path.startsWith("/invitacion");
   if (!user && !isPublic) {
     // Tras iniciar sesión vuelve a la página que se quería abrir (p. ej. /chocoemu desde el correo)
     const login = new URL("/login", request.url);

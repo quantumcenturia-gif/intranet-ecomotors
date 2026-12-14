@@ -1,21 +1,24 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { ArrowLeft, Settings, Trophy, UserX, Users } from "lucide-react";
+import { ArrowLeft, Settings, Ticket, Trophy, UserX, Users } from "lucide-react";
 import Avatar from "@/components/Avatar";
 import SubmitButton from "@/components/SubmitButton";
 import { CopiarBoton, CsvBoton } from "@/components/choco/Exportar";
 import Invitaciones from "@/components/choco/Invitaciones";
+import BorrarInvitado from "@/components/choco/BorrarInvitado";
 import { display } from "@/components/choco/fonts";
 import { btnPrimary, card, inputCls } from "@/components/ui";
 import { requireMe } from "@/lib/me";
 import { BLOQUES, fmtLima, toLimaInput, type ChocoConfig, type Nominacion, type Rsvp } from "@/lib/choco";
-import { guardarConfig } from "../actions";
+import { borrarInvitado, guardarConfig } from "../actions";
+import { siteOrigin } from "@/app/login/actions";
 
 export const metadata = { title: "ChocoEMU · Coordinación" };
 
 type Persona = { id: string; full_name: string; unit_id: string; email: string | null; avatar_url: string | null };
 type Resultado = { nominacion_id: number; nominee_id: string; full_name: string; avatar_url: string | null; votos: number; puesto: number };
+type Invitado = { id: number; nombre: string; asistira: boolean; acompanantes: number; celular: string | null; invitado_por: string | null; restricciones: string | null; created_at: string };
 type SinAcceso = { member_id: string; full_name: string; email: string; unit_id: string; tiene_cuenta: boolean; ultimo_acceso: string | null };
 
 const MEDALLA = ["🥇", "🥈", "🥉"];
@@ -25,7 +28,7 @@ export default async function CoordinacionChoco() {
   const { supabase, isAdmin, units } = await requireMe();
   if (!isAdmin) redirect("/chocoemu");
 
-  const [cfg, gente, rsvps, noms, res, part, sin] = await Promise.all([
+  const [cfg, gente, rsvps, noms, res, part, sin, inv] = await Promise.all([
     supabase.from("choco_config").select("evento_inicio,votacion_cierre,autovoto").eq("id", 1).maybeSingle<ChocoConfig>(),
     supabase.from("members").select("id,full_name,unit_id,email,avatar_url").eq("estado", "Activo").eq("es_prueba", false).order("full_name").returns<Persona[]>(),
     supabase.from("choco_rsvp").select("*").returns<Rsvp[]>(),
@@ -33,6 +36,7 @@ export default async function CoordinacionChoco() {
     supabase.rpc("choco_resultados"),
     supabase.rpc("choco_participacion"),
     supabase.rpc("admin_sin_acceso"),
+    supabase.from("choco_invitados").select("*").order("created_at").returns<Invitado[]>(),
   ]);
 
   if (cfg.error || !cfg.data) {
@@ -52,6 +56,14 @@ export default async function CoordinacionChoco() {
   const acomp = van.reduce((s, p) => s + (resp.get(p.id)?.acompanantes ?? 0), 0);
   const porciones = van.length + acomp;
   const conRestr = van.filter((p) => resp.get(p.id)?.restricciones);
+  // Invitados externos (formulario público /invitacion)
+  const invitados = inv.error ? [] : (inv.data ?? []);
+  const invVan = invitados.filter((i) => i.asistira);
+  const invNo = invitados.filter((i) => !i.asistira);
+  const invAcomp = invVan.reduce((s, i) => s + i.acompanantes, 0);
+  const invPorciones = invVan.length + invAcomp;
+  const porcionesTotal = porciones + invPorciones;
+  const enlaceInvitados = `${await siteOrigin()}/invitacion`;
   const p0 = ((part.data ?? []) as { votantes: number; votos: number }[])[0] ?? { votantes: 0, votos: 0 };
   const totalNoms = noms.data?.length ?? 25;
 
@@ -69,9 +81,18 @@ export default async function CoordinacionChoco() {
     ``,
     `⏳ Sin responder: ${sinResp.length}`,
     ...sinResp.map((p, i) => `${i + 1}. ${p.full_name}`),
+    ...(invitados.length
+      ? [
+          ``,
+          `🎟️ Invitados externos que van: ${invVan.length} (+${invAcomp}) → ${invPorciones} porciones`,
+          ...invVan.map((x, i) => `${i + 1}. ${x.nombre}${x.acompanantes ? ` (+${x.acompanantes})` : ""}${x.invitado_por ? ` — invitado/a por ${x.invitado_por}` : ""}${x.restricciones ? ` — ${x.restricciones}` : ""}`),
+        ]
+      : []),
+    ``,
+    `🍫 TOTAL PORCIONES: ${porcionesTotal}`,
   ].join("\n");
   const csvAsistencia: (string | number | null)[][] = [
-    ["Nombre", "Área", "Respuesta", "Acompañantes", "Porciones", "Restricciones", "Respondió"],
+    ["Nombre", "Área", "Respuesta", "Acompañantes", "Porciones", "Restricciones", "Respondió", "Celular", "Invitado/a por"],
     ...personas.map((p) => {
       const r = resp.get(p.id);
       return [
@@ -83,6 +104,11 @@ export default async function CoordinacionChoco() {
         r ? fmtLima(r.updated_at) : "",
       ];
     }),
+    ...invitados.map((x) => [
+      x.nombre, "Invitado/a externo/a", x.asistira ? "Sí va" : "No va",
+      x.asistira ? x.acompanantes : "", x.asistira ? 1 + x.acompanantes : "",
+      x.restricciones ?? "", fmtLima(x.created_at), x.celular ?? "", x.invitado_por ?? "",
+    ]),
   ];
 
   const podios = new Map<number, Resultado[]>();
@@ -117,7 +143,11 @@ export default async function CoordinacionChoco() {
           <Tile n={van.length} label="Van" tono="text-emerald-600" />
           <Tile n={noVan.length} label="No van" tono="text-neutral-700" />
           <Tile n={sinResp.length} label="Sin responder" tono="text-amber-600" />
-          <Tile n={porciones} label={`Porciones (incluye ${acomp} acompañantes)`} tono="text-[#D7141E]" />
+          <Tile
+            n={porcionesTotal}
+            label={invitados.length ? `Porciones: ${porciones} del equipo + ${invPorciones} de invitados` : `Porciones (incluye ${acomp} acompañantes)`}
+            tono="text-[#D7141E]"
+          />
         </div>
         <div className="mb-3 flex flex-wrap gap-2">
           <CopiarBoton texto={textoLista} label="Copiar lista (WhatsApp)" />
@@ -141,14 +171,70 @@ export default async function CoordinacionChoco() {
             {sinResp.map((p) => <Fila key={p.id} p={p} extra={area(p.unit_id)} />)}
           </Lista>
         </div>
-        {conRestr.length > 0 && (
+        {conRestr.length + invVan.filter((x) => x.restricciones).length > 0 && (
           <div className={`${card} mt-3 p-4`}>
-            <h3 className="mb-2 text-sm font-semibold">🥗 Restricciones alimentarias ({conRestr.length})</h3>
+            <h3 className="mb-2 text-sm font-semibold">🥗 Restricciones alimentarias ({conRestr.length + invVan.filter((x) => x.restricciones).length})</h3>
             <ul className="space-y-1 text-sm">
               {conRestr.map((p) => (
                 <li key={p.id}><b>{p.full_name}:</b> {resp.get(p.id)!.restricciones}</li>
               ))}
+              {invVan.filter((x) => x.restricciones).map((x) => (
+                <li key={`i${x.id}`}><b>{x.nombre}</b> <span className="text-xs text-neutral-500">(invitado/a)</span>: {x.restricciones}</li>
+              ))}
             </ul>
+          </div>
+        )}
+      </section>
+
+      {/* ---------- Invitados externos ---------- */}
+      <section className="mb-8">
+        <h2 className="mb-2 flex items-center gap-2 text-lg font-bold">
+          <Ticket className="h-5 w-5 text-[#D7141E]" /> Invitados externos ({invitados.length})
+        </h2>
+        <p className="mb-3 text-sm text-neutral-600">
+          Personas que no son miembros y confirmaron con el formulario público. Van <b>{invVan.length}</b>
+          {invAcomp > 0 && <> (+{invAcomp} acompañantes)</>} · No van <b>{invNo.length}</b>.
+        </p>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <code className="rounded-lg bg-neutral-100 px-3 py-2 text-xs">{enlaceInvitados}</code>
+          <CopiarBoton texto={enlaceInvitados} label="Copiar enlace del formulario" />
+        </div>
+        {inv.error ? (
+          <p className="text-sm text-neutral-500">Falta activar los invitados en la base de datos (archivo <code>supabase/15_chocoemu_invitados.sql</code>).</p>
+        ) : invitados.length === 0 ? (
+          <p className={`${card} p-4 text-sm text-neutral-500`}>Aún no responde ningún invitado.</p>
+        ) : (
+          <div className={`${card} max-h-96 overflow-auto`}>
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
+                <tr>
+                  <th className="px-3 py-2">Nombre</th>
+                  <th className="px-3 py-2">¿Viene?</th>
+                  <th className="hidden px-3 py-2 md:table-cell">Celular</th>
+                  <th className="hidden px-3 py-2 md:table-cell">Invitado/a por</th>
+                  <th className="px-3 py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {invitados.map((x) => (
+                  <tr key={x.id} className="border-t border-neutral-100 align-middle">
+                    <td className="px-3 py-1.5">
+                      <span className="font-medium">{x.nombre}</span>
+                      {x.restricciones && <span className="block text-xs text-neutral-500">🥗 {x.restricciones}</span>}
+                    </td>
+                    <td className="px-3 py-1.5 whitespace-nowrap">{x.asistira ? `✅ Sí${x.acompanantes ? ` (+${x.acompanantes})` : ""}` : "❌ No"}</td>
+                    <td className="hidden px-3 py-1.5 text-neutral-600 md:table-cell">{x.celular ?? ""}</td>
+                    <td className="hidden px-3 py-1.5 text-neutral-600 md:table-cell">{x.invitado_por ?? ""}</td>
+                    <td className="px-3 py-1.5 text-right">
+                      <form action={borrarInvitado}>
+                        <input type="hidden" name="id" value={x.id} />
+                        <BorrarInvitado nombre={x.nombre} />
+                      </form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
