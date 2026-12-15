@@ -7,16 +7,45 @@ import { safeNext } from "@/lib/choco";
 
 export type AuthState = { error?: string; message?: string; done?: boolean } | undefined;
 
+/** IP de quien intenta entrar (Vercel la pone en x-real-ip / x-forwarded-for y no deja falsearla). */
+async function clientIp() {
+  const h = await headers();
+  return (h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0] ?? "").trim();
+}
+
+const minutos = (seg: number) => Math.max(1, Math.ceil(seg / 60));
+
 export async function login(_: AuthState, formData: FormData): Promise<AuthState> {
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({
-    email: String(formData.get("email")),
-    password: String(formData.get("password")),
-  });
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const ip = await clientIp();
+
+  // Límite de intentos (SQL 17). Si aún no existe en la base de datos, se sigue como antes.
+  const espera = await supabase.rpc("login_espera", { p_email: email, p_ip: ip });
+  if (!espera.error && Number(espera.data) > 0) {
+    return {
+      error: `Demasiados intentos fallidos. Espera ${minutos(Number(espera.data))} min antes de volver a intentar, o usa «¿Olvidaste tu contraseña?».`,
+    };
+  }
+
+  const { error } = await supabase.auth.signInWithPassword({ email, password: String(formData.get("password")) });
   if (error?.code === "user_banned" || /banned/i.test(error?.message ?? "")) {
     return { error: "Tu acceso a la intranet está desactivado. Si crees que es un error, habla con coordinación." };
   }
-  if (error) return { error: "Email o contraseña incorrectos." };
+  if (error) {
+    const r = await supabase.rpc("login_registrar_fallo", { p_email: email, p_ip: ip });
+    // una pequeña pausa en cada fallo hace muy lento probar contraseñas en serie
+    await new Promise((ok) => setTimeout(ok, 700));
+    const quedan = r.error ? null : Number(r.data);
+    if (quedan === 0) {
+      return { error: "Email o contraseña incorrectos. Por seguridad, espera 15 min antes de volver a intentar, o usa «¿Olvidaste tu contraseña?»." };
+    }
+    if (quedan !== null && quedan <= 2) {
+      return { error: `Email o contraseña incorrectos. Te ${quedan === 1 ? "queda 1 intento" : `quedan ${quedan} intentos`} antes de una pausa de 15 min.` };
+    }
+    return { error: "Email o contraseña incorrectos." };
+  }
+  await supabase.rpc("login_registrar_exito", { p_ip: ip });
   redirect(safeNext(formData.get("next")) ?? "/");
 }
 
@@ -58,7 +87,7 @@ export async function requestPasswordReset(_: AuthState, formData: FormData): Pr
 
 export async function setNewPassword(_: AuthState, formData: FormData): Promise<AuthState> {
   const password = String(formData.get("password") ?? "");
-  if (password.length < 6) return { error: "La contraseña debe tener al menos 6 caracteres." };
+  if (password.length < 8) return { error: "La contraseña debe tener al menos 8 caracteres." };
   if (password !== String(formData.get("confirm") ?? "")) return { error: "Las contraseñas no coinciden." };
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password });

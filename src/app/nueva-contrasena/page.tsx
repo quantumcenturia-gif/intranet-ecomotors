@@ -29,11 +29,11 @@ function Form() {
       <form action={action} className="space-y-4">
         <label className="block">
           <span className="mb-1 block text-sm font-medium text-neutral-700">Nueva contraseña</span>
-          <input name="password" type="password" minLength={6} required className={input} />
+          <input name="password" type="password" minLength={8} required className={input} />
         </label>
         <label className="block">
           <span className="mb-1 block text-sm font-medium text-neutral-700">Repítela</span>
-          <input name="confirm" type="password" minLength={6} required className={input} />
+          <input name="confirm" type="password" minLength={8} required className={input} />
         </label>
         {state?.error && <p className="text-sm text-red-600">{state.error}</p>}
         {state?.done && <p className="text-sm text-emerald-700">✅ Contraseña guardada. Entrando…</p>}
