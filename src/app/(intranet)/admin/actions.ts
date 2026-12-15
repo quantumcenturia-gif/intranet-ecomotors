@@ -38,3 +38,43 @@ export async function saveMember(formData: FormData) {
   revalidatePath("/admin");
   revalidatePath("/directorio");
 }
+
+/**
+ * Quitar a alguien del equipo.
+ *  · modo «baja»: queda como «Miembro retirado», conserva su historial y su cuenta se bloquea.
+ *  · modo «borrar»: borra su ficha, su cuenta y su historial (para duplicados o errores).
+ */
+export async function darDeBajaMiembro(formData: FormData) {
+  await quitarMiembro(formData, "baja");
+}
+export async function borrarMiembro(formData: FormData) {
+  await quitarMiembro(formData, "borrar");
+}
+
+async function quitarMiembro(formData: FormData, modo: "baja" | "borrar") {
+  const { supabase, member: yo } = await admin();
+  const id = s(formData, "id");
+  if (!id) await failBack("Falta elegir a la persona.");
+  if (id === yo?.id) await failBack("No puedes quitarte a ti mismo.");
+  const { data: m } = await supabase.from("members").select("full_name,estado").eq("id", id!).maybeSingle();
+  if (!m) await failBack("Esa ficha ya no existe.");
+
+  let ok: string;
+  if (modo === "baja") {
+    const { error } = await supabase.from("members").update({ estado: "Miembro retirado" }).eq("id", id!);
+    if (error) await failBack(error.message);
+    ok = `${m!.full_name} quedó dado/a de baja: ya no puede entrar y no aparece en las listas. Su historial se conserva.`;
+  } else {
+    const { error } = await supabase.rpc("admin_borrar_miembro", { p_member: id });
+    if (error) {
+      await failBack(
+        error.message.includes("admin_borrar_miembro")
+          ? "Falta correr el SQL 16 (16_quitar_integrantes.sql) en Supabase."
+          : error.message,
+      );
+    }
+    ok = `${m!.full_name} fue borrado/a para siempre, con su cuenta y su historial.`;
+  }
+  revalidatePath("/", "layout");
+  redirect(`/admin?ok=${encodeURIComponent(ok)}`);
+}

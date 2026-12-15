@@ -21,6 +21,8 @@ const UNIT_FROM_NOTION: Record<string, string> = {
   "Por asignar": "por-asignar",
 };
 
+const RETIRADO = "Miembro retirado";
+
 const limaDate = (d: string, allDay: boolean) => (allDay ? `${d}T00:00:00-05:00` : d);
 
 /**
@@ -31,13 +33,25 @@ export async function importFromNotion(supabase: SupabaseClient) {
   if (!notionEnabled()) await failBack("Falta la variable NOTION_TOKEN.");
 
   const people = await queryDataSource(NOTION_SOURCES.miembros);
+  // Lo que coordinación quitó aquí manda sobre Notion:
+  //  · fichas borradas para siempre → no se vuelven a crear
+  //  · fichas dadas de baja → siguen de baja aunque en Notion figuren activas
+  // (si la tabla de borrados aún no existe, simplemente no hay ninguna)
+  const [borr, baja] = await Promise.all([
+    supabase.from("members_borrados").select("notion_id"),
+    supabase.from("members").select("notion_id").eq("estado", RETIRADO).not("notion_id", "is", null),
+  ]);
+  if (baja.error) await failBack(`Miembros: ${baja.error.message}`);
+  const borrados = new Set((borr.error ? [] : (borr.data ?? [])).map((r) => r.notion_id as string));
+  const deBaja = new Set((baja.data ?? []).map((r) => r.notion_id as string));
   const members = people
+    .filter((p) => !borrados.has(p.id))
     .map((p) => ({
       notion_id: p.id,
       full_name: text(p.properties["Integrante"]),
       unit_id: UNIT_FROM_NOTION[select(p.properties["Subárea"]) ?? ""] ?? "por-asignar",
       rol: select(p.properties["Rol"]) ?? "Integrante",
-      estado: select(p.properties["Estado"]) ?? "Activo",
+      estado: deBaja.has(p.id) ? RETIRADO : (select(p.properties["Estado"]) ?? "Activo"),
       condicion: select(p.properties["Condición"]) ?? "Miembro confirmado",
     }))
     .filter((m) => m.full_name);

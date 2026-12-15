@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { CheckCircle2, DownloadCloud, Link2, Save, Search, Shield, UserPlus } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import AccountsPanel from "@/components/admin/AccountsPanel";
+import QuitarMiembro from "@/components/admin/QuitarMiembro";
 import { btnDark, btnPrimary, card, inputCls } from "@/components/ui";
 import { CONDICIONES, ESTADOS_MIEMBRO, ROLES } from "@/data/eco-motors";
 import { normalizeName } from "@/data/employees";
@@ -9,7 +10,7 @@ import { requireMe, type Member } from "@/lib/me";
 import { flattenTree } from "@/lib/units";
 
 type Tree = ReturnType<typeof flattenTree>;
-import { runNotionImport, saveMember } from "./actions";
+import { borrarMiembro, darDeBajaMiembro, runNotionImport, saveMember } from "./actions";
 import SubmitButton from "@/components/SubmitButton";
 
 const sel = "rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-xs";
@@ -18,12 +19,17 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
   const ok = typeof sp.ok === "string" ? sp.ok : "";
-  const { supabase, units, isAdmin } = await requireMe();
+  const { supabase, units, isAdmin, member: yo } = await requireMe();
   if (!isAdmin) redirect("/");
 
   const { data } = await supabase.from("members").select("*").eq("es_prueba", false).order("full_name").returns<Member[]>();
   const nq = normalizeName(q);
-  const members = (data ?? []).filter((m) => !nq || normalizeName(`${m.full_name} ${m.email ?? ""}`).includes(nq));
+  const retirado = (m: Member) => m.estado === "Miembro retirado";
+  // los dados de baja, al final
+  const members = (data ?? [])
+    .filter((m) => !nq || normalizeName(`${m.full_name} ${m.email ?? ""}`).includes(nq))
+    .sort((a, b) => Number(retirado(a)) - Number(retirado(b)));
+  const deBaja = members.filter(retirado).length;
   const tree = flattenTree(units);
   const linked = (data ?? []).filter((m) => m.profile_id).length;
 
@@ -72,7 +78,9 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
 
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 p-4">
-          <h2 className="font-semibold">Integrantes ({members.length})</h2>
+          <h2 className="font-semibold">
+            Integrantes ({members.length - deBaja}){deBaja > 0 && <span className="ml-2 text-sm font-normal text-neutral-500">+ {deBaja} de baja</span>}
+          </h2>
           <form className="relative">
             <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
             <input name="q" defaultValue={q} placeholder="Buscar…" className="w-56 rounded-lg border border-neutral-300 py-2 pl-8 pr-3 text-sm" />
@@ -80,7 +88,8 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
         </div>
         <div className="divide-y divide-neutral-100">
           {members.map((m) => (
-            <form key={m.id} action={saveMember} className="grid items-center gap-2 p-3 sm:grid-cols-2 xl:grid-cols-[auto_minmax(0,1.5fr)_minmax(0,1.3fr)_repeat(4,minmax(0,1fr))_auto] [&_select]:w-full">
+            // la clave incluye el estado: si alguien se da de baja, la fila se vuelve a dibujar con el estado nuevo
+            <form key={`${m.id}:${m.estado}`} action={saveMember} className={`${retirado(m) ? "bg-neutral-50 opacity-60 hover:opacity-100 " : ""}grid items-center gap-2 p-3 sm:grid-cols-2 xl:grid-cols-[auto_minmax(0,1.5fr)_minmax(0,1.3fr)_repeat(4,minmax(0,1fr))_auto] [&_select]:w-full`}>
               <input type="hidden" name="id" value={m.id} />
               <span className={`h-2 w-2 rounded-full ${m.profile_id ? "bg-emerald-500" : "bg-neutral-300"}`} title={m.profile_id ? "Cuenta vinculada" : "Sin cuenta"} />
               <input name="full_name" defaultValue={m.full_name} className="min-w-0 rounded-md border border-transparent px-2 py-1.5 text-sm hover:border-neutral-300 focus:border-brand-500 focus:outline-none" />
@@ -89,7 +98,10 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
               <Opt name="rol" value={m.rol} list={ROLES} />
               <Opt name="estado" value={m.estado} list={ESTADOS_MIEMBRO} />
               <Opt name="condicion" value={m.condicion} list={CONDICIONES} />
-              <SubmitButton className="rounded-md bg-black p-1.5 text-white hover:bg-neutral-800" aria-label="Guardar"><Save className="h-4 w-4" /></SubmitButton>
+              <div className="flex items-center gap-1.5">
+                <SubmitButton className="rounded-md bg-black p-1.5 text-white hover:bg-neutral-800" aria-label="Guardar"><Save className="h-4 w-4" /></SubmitButton>
+                <QuitarMiembro nombre={m.full_name} retirado={retirado(m)} esYo={m.id === yo?.id} baja={darDeBajaMiembro} borrar={borrarMiembro} />
+              </div>
             </form>
           ))}
           {!members.length && <p className="p-5 text-sm text-neutral-500">No hay integrantes. Usa «Importar desde Notion» o añade uno.</p>}

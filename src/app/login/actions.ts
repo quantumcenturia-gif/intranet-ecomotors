@@ -13,6 +13,9 @@ export async function login(_: AuthState, formData: FormData): Promise<AuthState
     email: String(formData.get("email")),
     password: String(formData.get("password")),
   });
+  if (error?.code === "user_banned" || /banned/i.test(error?.message ?? "")) {
+    return { error: "Tu acceso a la intranet está desactivado. Si crees que es un error, habla con coordinación." };
+  }
   if (error) return { error: "Email o contraseña incorrectos." };
   redirect(safeNext(formData.get("next")) ?? "/");
 }
