@@ -78,3 +78,14 @@ async function quitarMiembro(formData: FormData, modo: "baja" | "borrar") {
   revalidatePath("/", "layout");
   redirect(`/admin?ok=${encodeURIComponent(ok)}`);
 }
+
+/** Quita la pausa de inicio de sesión de un correo (SQL 17). */
+export async function quitarPausaLogin(formData: FormData) {
+  const { supabase } = await admin();
+  const email = s(formData, "email");
+  if (!email) await failBack("Falta el correo.");
+  const { error } = await supabase.rpc("admin_desbloquear_login", { p_email: email });
+  if (error) await failBack(error.message);
+  revalidatePath("/admin");
+  redirect(`/admin?ok=${encodeURIComponent(`Listo: ${email} ya puede volver a intentar.`)}`);
+}

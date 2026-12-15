@@ -3,6 +3,8 @@ import { CheckCircle2, DownloadCloud, Link2, Save, Search, Shield, UserPlus } fr
 import PageHeader from "@/components/PageHeader";
 import AccountsPanel from "@/components/admin/AccountsPanel";
 import QuitarMiembro from "@/components/admin/QuitarMiembro";
+import IntentosAcceso from "@/components/admin/IntentosAcceso";
+import { haceHoras, resumirIntentos, type Intento } from "@/lib/intentos";
 import { btnDark, btnPrimary, card, inputCls } from "@/components/ui";
 import { CONDICIONES, ESTADOS_MIEMBRO, ROLES } from "@/data/eco-motors";
 import { normalizeName } from "@/data/employees";
@@ -10,7 +12,7 @@ import { requireMe, type Member } from "@/lib/me";
 import { flattenTree } from "@/lib/units";
 
 type Tree = ReturnType<typeof flattenTree>;
-import { borrarMiembro, darDeBajaMiembro, runNotionImport, saveMember } from "./actions";
+import { borrarMiembro, darDeBajaMiembro, quitarPausaLogin, runNotionImport, saveMember } from "./actions";
 import SubmitButton from "@/components/SubmitButton";
 
 const sel = "rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-xs";
@@ -22,7 +24,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const { supabase, units, isAdmin, member: yo } = await requireMe();
   if (!isAdmin) redirect("/");
 
-  const { data } = await supabase.from("members").select("*").eq("es_prueba", false).order("full_name").returns<Member[]>();
+  const [{ data }, intentos] = await Promise.all([
+    supabase.from("members").select("*").eq("es_prueba", false).order("full_name").returns<Member[]>(),
+    supabase.from("login_intentos").select("id,email,ip,ok,creado").gte("creado", haceHoras(24)).order("id").limit(2000).returns<Intento[]>(),
+  ]);
+  const correosEquipo = new Set((data ?? []).map((m) => m.email?.toLowerCase()).filter((e): e is string => !!e));
+  const resumen = intentos.error ? [] : resumirIntentos(intentos.data ?? [], correosEquipo);
   const nq = normalizeName(q);
   const retirado = (m: Member) => m.estado === "Miembro retirado";
   // los dados de baja, al final
@@ -64,6 +71,8 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
         pending={(data ?? []).filter((m) => m.email && !m.profile_id && m.estado !== "Miembro retirado").length}
         members={(data ?? []).map((m) => ({ id: m.id, full_name: m.full_name, email: m.email, hasAccount: !!m.profile_id }))}
       />
+
+      <IntentosAcceso filas={resumen} falta={!!intentos.error} quitarPausa={quitarPausaLogin} />
 
       <section className={`${card} mb-6 p-5`}>
         <h2 className="mb-3 flex items-center gap-2 font-semibold"><UserPlus className="h-5 w-5 text-brand-600" /> Añadir integrante</h2>
