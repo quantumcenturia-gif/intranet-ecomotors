@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireWriter } from "@/lib/me";
+import { PREVIEW_READONLY, requireMe, requireWriter } from "@/lib/me";
 import { failBack } from "@/lib/action-error";
 import { siteOrigin } from "@/app/login/actions";
 import { fromLimaInput } from "@/lib/choco";
@@ -65,18 +65,25 @@ async function requireCoord() {
   return me;
 }
 
-export async function guardarConfig(formData: FormData) {
-  const { supabase } = await requireCoord();
+export async function guardarConfig(_: ChocoState, formData: FormData): Promise<ChocoState> {
+  const me = await requireMe();
+  if (me.preview) return { error: PREVIEW_READONLY };
+  if (!me.isAdmin) return { error: "Solo coordinación puede cambiar las fechas." };
   const cierre = fromLimaInput(String(formData.get("votacion_cierre") ?? ""));
   const inicio = fromLimaInput(String(formData.get("evento_inicio") ?? ""));
-  if (!cierre || !inicio) await failBack("Revisa las fechas: falta el día o la hora.");
-  if (Date.parse(cierre!) > Date.parse(inicio!)) await failBack("La votación debe cerrarse antes de que empiece el evento.");
-  const { error } = await supabase
+  if (!cierre || !inicio) return { error: "Revisa las fechas: falta el día o la hora." };
+  if (Date.parse(cierre) > Date.parse(inicio))
+    return { error: "El cierre de la votación tiene que ser antes (o a la misma hora) que el inicio del evento." };
+  const { data, error } = await me.supabase
     .from("choco_config")
-    .update({ votacion_cierre: cierre, evento_inicio: inicio, autovoto: formData.get("autovoto") === "on" })
-    .eq("id", 1);
-  if (error) await failBack(explica(error.message));
+    .update({ votacion_cierre: cierre, evento_inicio: inicio, autovoto: formData.get("autovoto") === "on", updated_at: new Date().toISOString() })
+    .eq("id", 1)
+    .select("id");
+  if (error) return { error: explica(error.message) };
+  if (!data?.length) return { error: "No se guardó: tu cuenta no tiene permiso para cambiar la configuración." };
   revalidatePath("/chocoemu", "layout");
+  revalidatePath("/");
+  return { ok: true, at: Date.now() };
 }
 
 export type Invitacion = { member_id: string; full_name: string; email: string; enlace: string };

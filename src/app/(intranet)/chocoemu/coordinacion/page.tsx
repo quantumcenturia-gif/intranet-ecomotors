@@ -3,15 +3,15 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { ArrowLeft, Settings, Ticket, Trophy, UserX, Users } from "lucide-react";
 import Avatar from "@/components/Avatar";
-import SubmitButton from "@/components/SubmitButton";
 import { CopiarBoton, CsvBoton } from "@/components/choco/Exportar";
 import Invitaciones from "@/components/choco/Invitaciones";
 import BorrarInvitado from "@/components/choco/BorrarInvitado";
 import { display } from "@/components/choco/fonts";
-import { btnPrimary, card, inputCls } from "@/components/ui";
+import { card } from "@/components/ui";
 import { requireMe } from "@/lib/me";
 import { BLOQUES, fmtLima, toLimaInput, type ChocoConfig, type Nominacion, type Rsvp } from "@/lib/choco";
-import { borrarInvitado, guardarConfig } from "../actions";
+import { borrarInvitado } from "../actions";
+import ConfigFechas from "@/components/choco/ConfigFechas";
 import { siteOrigin } from "@/app/login/actions";
 
 export const metadata = { title: "ChocoEMU · Coordinación" };
@@ -313,23 +313,11 @@ export default async function CoordinacionChoco() {
       {/* ---------- Configuración ---------- */}
       <section className={`${card} mb-8 p-5`}>
         <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><Settings className="h-5 w-5 text-neutral-500" /> Fechas y reglas</h2>
-        <form action={guardarConfig} className="grid gap-4 md:grid-cols-2">
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-neutral-500">Cierre de la votación (hora de Lima)</span>
-            <input type="datetime-local" name="votacion_cierre" required defaultValue={toLimaInput(config.votacion_cierre)} className={inputCls} />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-neutral-500">Inicio del evento (se cierra la confirmación)</span>
-            <input type="datetime-local" name="evento_inicio" required defaultValue={toLimaInput(config.evento_inicio)} className={inputCls} />
-          </label>
-          <label className="flex items-start gap-2 text-sm md:col-span-2">
-            <input type="checkbox" name="autovoto" defaultChecked={config.autovoto} className="mt-0.5 h-4 w-4 accent-[#D7141E]" />
-            <span>Permitir votar por uno/a mismo/a <span className="text-neutral-500">(por defecto, no)</span></span>
-          </label>
-          <div className="md:col-span-2">
-            <SubmitButton className={btnPrimary} pendingText="Guardando…">Guardar</SubmitButton>
-          </div>
-        </form>
+        <ConfigFechas
+          cierre={toLimaInput(config.votacion_cierre)}
+          inicio={toLimaInput(config.evento_inicio)}
+          autovoto={config.autovoto}
+        />
       </section>
 
       <p className="flex items-center gap-2 text-xs text-neutral-400"><Users className="h-4 w-4" /> Participan los {personas.length} miembros con estado «Activo».</p>
