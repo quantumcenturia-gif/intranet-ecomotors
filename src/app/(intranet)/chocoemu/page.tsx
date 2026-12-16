@@ -6,7 +6,7 @@ import ChocoVideo from "@/components/choco/Video";
 import Asistencia from "@/components/choco/Asistencia";
 import Votacion from "@/components/choco/Votacion";
 import { requireMe } from "@/lib/me";
-import { antesDe, fmtLima, type Candidato, type ChocoConfig, type Nominacion, type Rsvp } from "@/lib/choco";
+import { antesDe, estadoChoco, fmtLima, type Candidato, type ChocoConfig, type Nominacion, type Rsvp } from "@/lib/choco";
 
 export const metadata = { title: "ChocoEMU 2026 · Eco Motors" };
 
@@ -17,7 +17,7 @@ export default async function ChocoPage({ searchParams }: PageProps<"/chocoemu">
   const { supabase, member, isAdmin, preview, units } = await requireMe();
 
   const [cfg, noms, rsvp, votos, cands] = await Promise.all([
-    supabase.from("choco_config").select("evento_inicio,votacion_cierre,autovoto").eq("id", 1).maybeSingle<ChocoConfig>(),
+    supabase.from("choco_config").select("*").eq("id", 1).maybeSingle<ChocoConfig>(),
     supabase.from("choco_nominaciones").select("*").order("id").returns<Nominacion[]>(),
     member
       ? supabase.from("choco_rsvp").select("*").eq("member_id", member.id).maybeSingle<Rsvp>()
@@ -40,8 +40,19 @@ export default async function ChocoPage({ searchParams }: PageProps<"/chocoemu">
   }
 
   const config = cfg.data;
-  const rsvpAbierto = antesDe(config.evento_inicio);
-  const votacionAbierta = antesDe(config.votacion_cierre);
+  const estado = estadoChoco(config);
+  const rsvpAbierto = estado.rsvp;
+  const votacionAbierta = estado.votacion === "abierta";
+  const rsvpCerrado =
+    config.rsvp_abierta === false && antesDe(config.evento_inicio)
+      ? "La confirmación está cerrada por ahora. Si te olvidaste de confirmar, escríbele a coordinación."
+      : "La confirmación ya se cerró.";
+  const votacionCerrada =
+    estado.votacion === "pronto"
+      ? `La votación abre el ${fmtLima(config.votacion_inicio!)}`
+      : estado.votacion === "pausada"
+        ? "La votación está cerrada en este momento. Coordinación avisará cuando se abra."
+        : "La votación está cerrada. Los resultados se anuncian en la ChocoEMU.";
   const participa = !!member && member.estado === "Activo" && !member.es_prueba;
   const soloLectura = preview
     ? "Estás en la vista previa: aquí solo puedes mirar."
@@ -86,6 +97,7 @@ export default async function ChocoPage({ searchParams }: PageProps<"/chocoemu">
         preseleccion={preseleccion}
         abierto={rsvpAbierto}
         cierreTexto={`el ${fmtLima(config.evento_inicio)}`}
+        cerradoTexto={rsvpCerrado}
         soloLectura={soloLectura}
       />
 
@@ -96,6 +108,7 @@ export default async function ChocoPage({ searchParams }: PageProps<"/chocoemu">
         misVotos={misVotos}
         abierta={votacionAbierta}
         cierreTexto={`el ${fmtLima(config.votacion_cierre)}`}
+        cerradaTexto={votacionCerrada}
         soloLectura={soloLectura}
       />
     </>

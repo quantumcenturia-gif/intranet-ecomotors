@@ -8,12 +8,13 @@ import { display } from "./fonts";
 
 /** Tarjeta «¿Vienes?»: Sí, voy / No podré, con acompañantes y restricciones opcionales. */
 export default function Asistencia({
-  rsvp, preseleccion, abierto, cierreTexto, soloLectura,
+  rsvp, preseleccion, abierto, cierreTexto, cerradoTexto, soloLectura,
 }: {
   rsvp: Rsvp | null;
   preseleccion: boolean | null;
   abierto: boolean;
   cierreTexto: string;
+  cerradoTexto?: string;
   soloLectura: string | null;
 }) {
   const [state, action, pending] = useActionState(guardarAsistencia, undefined);
@@ -43,7 +44,7 @@ export default function Asistencia({
           <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-emerald-700">
             <Check className="h-4 w-4" />
             <b>{guardado ? "Tu respuesta: ¡Sí, vas!" : "Tu respuesta: no podrás ir."}</b>
-            {abierto && <span className="w-full text-neutral-500 sm:w-auto">Puedes cambiarla hasta el día del evento.</span>}
+            {abierto && <span className="w-full text-neutral-500 sm:w-auto">Puedes cambiarla mientras la confirmación esté abierta.</span>}
           </p>
         )}
 
@@ -88,7 +89,7 @@ export default function Asistencia({
 
         {state?.error && <p className="text-sm text-red-600">{state.error}</p>}
         {soloLectura && <p className="text-sm text-neutral-500">{soloLectura}</p>}
-        {!abierto && !soloLectura && <p className="text-sm text-neutral-500">La confirmación ya se cerró.</p>}
+        {!abierto && !soloLectura && <p className="text-sm text-neutral-500">{cerradoTexto ?? "La confirmación ya se cerró."}</p>}
 
         {!bloqueado && (
           <div className="flex flex-wrap items-center gap-3">

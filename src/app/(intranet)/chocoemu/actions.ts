@@ -65,25 +65,60 @@ async function requireCoord() {
   return me;
 }
 
-export async function guardarConfig(_: ChocoState, formData: FormData): Promise<ChocoState> {
+async function coordInline() {
   const me = await requireMe();
-  if (me.preview) return { error: PREVIEW_READONLY };
-  if (!me.isAdmin) return { error: "Solo coordinación puede cambiar las fechas." };
-  const cierre = fromLimaInput(String(formData.get("votacion_cierre") ?? ""));
-  const inicio = fromLimaInput(String(formData.get("evento_inicio") ?? ""));
-  if (!cierre || !inicio) return { error: "Revisa las fechas: falta el día o la hora." };
-  if (Date.parse(cierre) > Date.parse(inicio))
-    return { error: "El cierre de la votación tiene que ser antes (o a la misma hora) que el inicio del evento." };
-  const { data, error } = await me.supabase
+  if (me.preview) return { error: PREVIEW_READONLY } as const;
+  if (!me.isAdmin) return { error: "Solo coordinación puede cambiar esto." } as const;
+  return { me } as const;
+}
+
+function explicaConfig(msg: string) {
+  if (/rsvp_abierta|invitados_abierto|votacion_abierta|votacion_inicio/.test(msg))
+    return "Falta correr el archivo SQL 19 en Supabase para poder usar estos botones.";
+  return explica(msg);
+}
+
+async function actualizarConfig(cambios: Record<string, unknown>): Promise<ChocoState> {
+  const r = await coordInline();
+  if ("error" in r) return { error: r.error };
+  const { data, error } = await r.me.supabase
     .from("choco_config")
-    .update({ votacion_cierre: cierre, evento_inicio: inicio, autovoto: formData.get("autovoto") === "on", updated_at: new Date().toISOString() })
+    .update({ ...cambios, updated_at: new Date().toISOString() })
     .eq("id", 1)
     .select("id");
-  if (error) return { error: explica(error.message) };
+  if (error) return { error: explicaConfig(error.message) };
   if (!data?.length) return { error: "No se guardó: tu cuenta no tiene permiso para cambiar la configuración." };
   revalidatePath("/chocoemu", "layout");
+  revalidatePath("/invitacion");
   revalidatePath("/");
   return { ok: true, at: Date.now() };
+}
+
+const INTERRUPTORES = ["rsvp_abierta", "invitados_abierto", "votacion_abierta"] as const;
+export type Interruptor = (typeof INTERRUPTORES)[number];
+
+/** Abre o cierra una parte (confirmación, invitados externos o votación) al instante. */
+export async function cambiarInterruptor(campo: Interruptor, abrir: boolean): Promise<ChocoState> {
+  if (!INTERRUPTORES.includes(campo)) return { error: "Opción no válida." };
+  return actualizarConfig({ [campo]: !!abrir });
+}
+
+/** Fechas de la votación: apertura (opcional) y cierre. */
+export async function guardarFechasVotacion(_: ChocoState, formData: FormData): Promise<ChocoState> {
+  const rawIni = String(formData.get("votacion_inicio") ?? "").trim();
+  const inicio = rawIni ? fromLimaInput(rawIni) : null;
+  const cierre = fromLimaInput(String(formData.get("votacion_cierre") ?? ""));
+  if (rawIni && !inicio) return { error: "Revisa la fecha de apertura: falta el día o la hora." };
+  if (!cierre) return { error: "Revisa la fecha de cierre: falta el día o la hora." };
+  if (inicio && Date.parse(inicio) >= Date.parse(cierre)) return { error: "La apertura tiene que ser antes del cierre." };
+  return actualizarConfig({ votacion_inicio: inicio, votacion_cierre: cierre });
+}
+
+/** Inicio del evento (cierra sola la confirmación) y regla del autovoto. */
+export async function guardarConfig(_: ChocoState, formData: FormData): Promise<ChocoState> {
+  const inicio = fromLimaInput(String(formData.get("evento_inicio") ?? ""));
+  if (!inicio) return { error: "Revisa la fecha del evento: falta el día o la hora." };
+  return actualizarConfig({ evento_inicio: inicio, autovoto: formData.get("autovoto") === "on" });
 }
 
 export type Invitacion = { member_id: string; full_name: string; email: string; enlace: string };

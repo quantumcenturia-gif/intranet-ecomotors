@@ -3,8 +3,11 @@ import { CHOCO } from "@/lib/choco";
 import { display, script } from "./fonts";
 
 /** Aviso en el inicio hasta el día del evento. */
-export default function ChocoBanner({ asistira, votos, total }: { asistira: boolean | null; votos: number; total: number }) {
-  const pendiente = asistira === null ? "Confirma tu asistencia" : votos < total ? "Sigue votando" : null;
+export default function ChocoBanner({
+  asistira, votos, total, rsvpAbierto = true, votacionAbierta = true,
+}: { asistira: boolean | null; votos: number; total: number; rsvpAbierto?: boolean; votacionAbierta?: boolean }) {
+  const pendiente =
+    asistira === null && rsvpAbierto ? "Confirma tu asistencia" : votacionAbierta && votos < total ? "Sigue votando" : null;
   return (
     <Link
       href="/chocoemu"
