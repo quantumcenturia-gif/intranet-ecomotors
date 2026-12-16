@@ -285,7 +285,7 @@ export default async function CoordinacionChoco() {
         </p>
         <details className={`${card} group`}>
           <summary className="flex items-center justify-between px-4 py-3 text-sm font-semibold">
-            🏆 Ver resultados (podio de cada nominación)
+            🏆 Ver resultados de las {totalNoms} nominaciones (podio de cada una)
           </summary>
           <div className="border-t border-neutral-100 p-4">
             <div className="mb-3"><CopiarBoton texto={textoResultados} label="Copiar resultados" /></div>
@@ -294,7 +294,7 @@ export default async function CoordinacionChoco() {
               if (!lista.length) return null;
               return (
                 <div key={b.nombre} className="mb-5">
-                  <h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-neutral-500">{b.emoji} {b.nombre}</h3>
+                  <h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-neutral-500">{b.emoji} {b.nombre} ({lista.length})</h3>
                   <div className="grid gap-2 md:grid-cols-2">
                     {lista.map((n) => {
                       const p = podios.get(n.id) ?? [];
