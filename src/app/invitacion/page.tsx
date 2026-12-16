@@ -59,7 +59,7 @@ export default function InvitacionPage() {
 async function Formulario() {
   await connection();
   const supabase = await createClient();
-  const { data } = await supabase.from("choco_config").select("evento_inicio").eq("id", 1).maybeSingle<{ evento_inicio: string }>();
-  // Sin sesión no se puede leer la configuración: se usa la fecha del evento
-  return <FormInvitado abierto={antesDe(data?.evento_inicio ?? "2026-12-19T19:00:00Z")} />;
+  // Sin sesión no se puede leer la configuración: se pregunta a la base si el formulario está abierto
+  const { data, error } = await supabase.rpc("choco_invitados_abierto");
+  return <FormInvitado abierto={error ? antesDe("2026-12-19T19:00:00Z") : data === true} />;
 }

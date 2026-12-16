@@ -22,7 +22,30 @@ export const chocoVisible = () => Date.now() < CHOCO_VISIBLE_HASTA;
 /** ¿Aún no llega esa fecha? (para saber si algo sigue abierto) */
 export const antesDe = (iso: string) => Date.now() < Date.parse(iso);
 
-export type ChocoConfig = { evento_inicio: string; votacion_cierre: string; autovoto: boolean };
+export type ChocoConfig = {
+  evento_inicio: string;
+  votacion_cierre: string;
+  autovoto: boolean;
+  /** Interruptores (SQL 19). Si aún no existen, se toman como abiertos. */
+  rsvp_abierta?: boolean;
+  invitados_abierto?: boolean;
+  votacion_abierta?: boolean;
+  votacion_inicio?: string | null;
+};
+export const CONFIG_COLS = "*";
+
+/** Estado de cada parte, juntando el interruptor y las fechas. */
+export function estadoChoco(c: ChocoConfig, ahora = Date.now()) {
+  const antesEvento = ahora < Date.parse(c.evento_inicio);
+  const rsvp = c.rsvp_abierta !== false && antesEvento;
+  const invitados = c.invitados_abierto !== false && antesEvento;
+  let votacion: "abierta" | "pronto" | "cerrada" | "pausada";
+  if (c.votacion_abierta === false) votacion = "pausada";
+  else if (c.votacion_inicio && ahora < Date.parse(c.votacion_inicio)) votacion = "pronto";
+  else if (ahora >= Date.parse(c.votacion_cierre)) votacion = "cerrada";
+  else votacion = "abierta";
+  return { rsvp, invitados, votacion };
+}
 export type Nominacion = { id: number; bloque: string; titulo: string; frase: string };
 export type Rsvp = { member_id: string; asistira: boolean; acompanantes: number; restricciones: string | null; updated_at: string };
 export type Candidato = { id: string; full_name: string; avatar_url: string | null; unit_id: string };

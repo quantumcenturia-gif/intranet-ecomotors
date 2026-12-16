@@ -9,9 +9,9 @@ import BorrarInvitado from "@/components/choco/BorrarInvitado";
 import { display } from "@/components/choco/fonts";
 import { card } from "@/components/ui";
 import { requireMe } from "@/lib/me";
-import { BLOQUES, fmtLima, toLimaInput, type ChocoConfig, type Nominacion, type Rsvp } from "@/lib/choco";
+import { BLOQUES, estadoChoco, fmtLima, toLimaInput, type ChocoConfig, type Nominacion, type Rsvp } from "@/lib/choco";
 import { borrarInvitado } from "../actions";
-import ConfigFechas from "@/components/choco/ConfigFechas";
+import ControlChoco from "@/components/choco/ControlChoco";
 import { siteOrigin } from "@/app/login/actions";
 
 export const metadata = { title: "ChocoEMU · Coordinación" };
@@ -29,7 +29,7 @@ export default async function CoordinacionChoco() {
   if (!isAdmin) redirect("/chocoemu");
 
   const [cfg, gente, rsvps, noms, res, part, sin, inv] = await Promise.all([
-    supabase.from("choco_config").select("evento_inicio,votacion_cierre,autovoto").eq("id", 1).maybeSingle<ChocoConfig>(),
+    supabase.from("choco_config").select("*").eq("id", 1).maybeSingle<ChocoConfig>(),
     supabase.from("members").select("id,full_name,unit_id,email,avatar_url").eq("estado", "Activo").eq("es_prueba", false).order("full_name").returns<Persona[]>(),
     supabase.from("choco_rsvp").select("*").returns<Rsvp[]>(),
     supabase.from("choco_nominaciones").select("*").order("id").returns<Nominacion[]>(),
@@ -47,6 +47,7 @@ export default async function CoordinacionChoco() {
     );
   }
   const config = cfg.data;
+  const estado = estadoChoco(config);
   const area = (id: string) => units.find((u) => u.id === id)?.name ?? "";
   const personas = gente.data ?? [];
   const resp = new Map((rsvps.data ?? []).map((r) => [r.member_id, r]));
@@ -136,6 +137,41 @@ export default async function CoordinacionChoco() {
         ChocoEMU <span className="text-[#D7141E]">· Coordinación</span>
       </h1>
       <p className="mb-6 text-sm text-neutral-500">Solo coordinación ve esta página. Los votos de cada persona no se muestran a nadie.</p>
+
+      {/* ---------- Abrir y cerrar ---------- */}
+      <section className="mb-8">
+        <h2 className="mb-1 flex items-center gap-2 text-lg font-bold"><Settings className="h-5 w-5 text-neutral-500" /> Abrir y cerrar</h2>
+        <p className="mb-3 text-sm text-neutral-600">Cada parte se abre y se cierra por separado, al instante. Puedes volver a abrirla un rato si alguien se olvidó.</p>
+        <ControlChoco
+          rsvp={{
+            encendido: config.rsvp_abierta !== false,
+            abierto: estado.rsvp,
+            texto: estado.rsvp
+              ? `Abierta. Se cierra sola el ${fmtLima(config.evento_inicio)}`
+              : config.rsvp_abierta === false ? "Cerrada por coordinación. Nadie puede confirmar ni cambiar su respuesta." : "Cerrada: el evento ya empezó.",
+          }}
+          invitados={{
+            encendido: config.invitados_abierto !== false,
+            abierto: estado.invitados,
+            texto: estado.invitados
+              ? "Abierto: los invitados pueden responder."
+              : config.invitados_abierto === false ? "Cerrado por coordinación. El formulario dice que la confirmación terminó." : "Cerrado: el evento ya empezó.",
+          }}
+          votacion={{
+            encendido: config.votacion_abierta !== false,
+            abierto: estado.votacion === "abierta",
+            texto:
+              estado.votacion === "abierta" ? `Abierta hasta el ${fmtLima(config.votacion_cierre)}`
+              : estado.votacion === "pronto" ? `Se abre sola el ${fmtLima(config.votacion_inicio!)}`
+              : estado.votacion === "pausada" ? "Cerrada por coordinación. Nadie puede votar ni cambiar sus votos."
+              : `Cerrada: pasó la fecha de cierre (${fmtLima(config.votacion_cierre)}).`,
+            inicio: config.votacion_inicio ? toLimaInput(config.votacion_inicio) : "",
+            cierre: toLimaInput(config.votacion_cierre),
+          }}
+          evento={toLimaInput(config.evento_inicio)}
+          autovoto={config.autovoto}
+        />
+      </section>
 
       {/* ---------- Asistencia ---------- */}
       <section className="mb-8">
@@ -245,7 +281,7 @@ export default async function CoordinacionChoco() {
         <p className="mb-3 text-sm text-neutral-600">
           <b>{p0.votantes}</b> de {personas.length} personas ya votaron · {p0.votos} {p0.votos === 1 ? "voto" : "votos"} en total
           {p0.votantes > 0 && <> · en promedio {Math.round(p0.votos / p0.votantes)} de {totalNoms} nominaciones por persona</>}.
-          Cierra el <b>{fmtLima(config.votacion_cierre)}</b>
+          {estado.votacion === "abierta" ? <>Cierra el <b>{fmtLima(config.votacion_cierre)}</b></> : <b>Votación cerrada</b>}
         </p>
         <details className={`${card} group`}>
           <summary className="flex items-center justify-between px-4 py-3 text-sm font-semibold">
@@ -310,15 +346,6 @@ export default async function CoordinacionChoco() {
         </p>
       </section>
 
-      {/* ---------- Configuración ---------- */}
-      <section className={`${card} mb-8 p-5`}>
-        <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><Settings className="h-5 w-5 text-neutral-500" /> Fechas y reglas</h2>
-        <ConfigFechas
-          cierre={toLimaInput(config.votacion_cierre)}
-          inicio={toLimaInput(config.evento_inicio)}
-          autovoto={config.autovoto}
-        />
-      </section>
 
       <p className="flex items-center gap-2 text-xs text-neutral-400"><Users className="h-4 w-4" /> Participan los {personas.length} miembros con estado «Activo».</p>
     </>

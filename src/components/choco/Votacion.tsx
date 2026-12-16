@@ -11,7 +11,7 @@ type Votos = Record<number, string | null>;
 
 /** Votación por bloques: un selector por nominación y un botón «Enviar» al final de cada bloque. */
 export default function Votacion({
-  nominaciones, candidatos, unidades, misVotos, abierta, cierreTexto, soloLectura,
+  nominaciones, candidatos, unidades, misVotos, abierta, cierreTexto, cerradaTexto, soloLectura,
 }: {
   nominaciones: Nominacion[];
   candidatos: Candidato[];
@@ -19,6 +19,7 @@ export default function Votacion({
   misVotos: Votos;
   abierta: boolean;
   cierreTexto: string;
+  cerradaTexto?: string;
   soloLectura: string | null;
 }) {
   const [guardados, setGuardados] = useState<Votos>(misVotos);
@@ -90,7 +91,7 @@ export default function Votacion({
         <p className="mt-2 text-xs text-[#9A9AA0]">
           {abierta
             ? `Un voto por nominación. Nadie más ve por quién votas. Puedes cambiarlos hasta ${cierreTexto}`
-            : "La votación está cerrada. Los resultados se anuncian en la ChocoEMU."}
+            : (cerradaTexto ?? "La votación está cerrada. Los resultados se anuncian en la ChocoEMU.")}
         </p>
       </div>
 

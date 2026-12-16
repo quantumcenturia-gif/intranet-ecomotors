@@ -17,7 +17,7 @@ import { fmtHours, weeklyHours } from "@/lib/attendance";
 import { TASK_SELECT, mineFilter, participantTaskIds, type TaskRow } from "@/lib/tasks";
 import { unitPath } from "@/lib/units";
 import ChocoBanner from "@/components/choco/ChocoBanner";
-import { chocoVisible } from "@/lib/choco";
+import { chocoVisible, estadoChoco, type ChocoConfig } from "@/lib/choco";
 
 export default async function HomePage({ searchParams }: PageProps<"/">) {
   await connection();
@@ -73,6 +73,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         supabase.from("choco_rsvp").select("asistira").eq("member_id", member.id).maybeSingle<{ asistira: boolean }>(),
         supabase.from("choco_votos").select("nominacion_id", { count: "exact", head: true }).eq("voter_id", member.id),
         supabase.from("choco_nominaciones").select("id", { count: "exact", head: true }),
+        supabase.from("choco_config").select("*").eq("id", 1).maybeSingle<ChocoConfig>(),
       ])
     : null;
   const firstName = member?.es_prueba ? member.rol : (member?.full_name ?? profile?.full_name ?? "").split(" ")[0];
@@ -81,7 +82,13 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     <>
       <PageHeader icon={Home} title={`Hola, ${firstName} 👋`} subtitle={TEAM.slogan} />
       {choco && !choco[2].error && (
-        <ChocoBanner asistira={choco[0].data?.asistira ?? null} votos={choco[1].count ?? 0} total={choco[2].count ?? 25} />
+        <ChocoBanner
+          asistira={choco[0].data?.asistira ?? null}
+          votos={choco[1].count ?? 0}
+          total={choco[2].count ?? 25}
+          rsvpAbierto={choco[3].data ? estadoChoco(choco[3].data).rsvp : true}
+          votacionAbierta={choco[3].data ? estadoChoco(choco[3].data).votacion === "abierta" : true}
+        />
       )}
       {pendientes.length > 0 && (
         <Link href="/tareas?vista=convocatorias" className="mb-4 flex items-center gap-3 rounded-xl border-l-4 border-brand-600 bg-brand-50 p-4 hover:bg-brand-100">
